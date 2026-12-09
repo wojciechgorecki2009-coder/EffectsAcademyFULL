@@ -1347,3 +1347,7 @@ body { overflow-x: clip; }
 @media (prefers-reduced-motion: reduce) {
   .film-grain { animation: none; }
 }
+
+/* Premium video player: white volume slider on the dark video frame. */
+.premium-player-volume { accent-color: #fff; height: 4px; cursor: pointer; }
+.premium-player:fullscreen { border-radius: 0; }

@@ -109,6 +109,11 @@ FAL_STATUS_POLL_SECONDS = float(os.environ.get("FAL_STATUS_POLL_SECONDS", "1.5")
 FAL_STATUS_MAX_POLLS = int(os.environ.get("FAL_STATUS_MAX_POLLS", "80"))
 AI_IMAGE_MAX_BYTES = int(os.environ.get("AI_IMAGE_MAX_BYTES", str(8 * 1024 * 1024)))
 PREMIUM_DOWNLOAD_LINK_TTL_SECONDS = int(os.environ.get("PREMIUM_DOWNLOAD_LINK_TTL_SECONDS", str(10 * 60)))
+# Premium videos are watch-only: they stream through the API with short-lived, per-user tokens.
+VIDEO_EXTENSIONS = {".mp4", ".webm", ".mov", ".m4v"}
+MAX_VIDEO_UPLOAD_BYTES = int(os.environ.get("MAX_VIDEO_UPLOAD_BYTES", str(4 * 1024 * 1024 * 1024)))
+VIDEO_STREAM_TOKEN_TTL_SECONDS = int(os.environ.get("VIDEO_STREAM_TOKEN_TTL_SECONDS", str(45 * 60)))
+VIDEO_STREAM_CHUNK_BYTES = 4 * 1024 * 1024
 PREMIUM_TERMS_VERSION = os.environ.get("PREMIUM_TERMS_VERSION", "2026-09-18")
 PREMIUM_TERMS_PREVIEW_EMAILS = {"limetelly200@gmail.com"}
 PREMIUM_MONTHLY_CURRENCY = os.environ.get("PREMIUM_MONTHLY_CURRENCY", "usd").lower()
@@ -188,6 +193,28 @@ def normalize_asset_video_payload(data: dict) -> dict:
         raise HTTPException(400, "Videos require a valid YouTube link")
     data["file_url"] = ""
     data["original_filename"] = ""
+    data["is_updated"] = False
+    data["updated_at"] = ""
+    return data
+
+
+def is_video_filename(value: str = "") -> bool:
+    return Path(urlsplit(value or "").path).suffix.lower() in VIDEO_EXTENSIONS
+
+
+def normalize_premium_video_payload(data: dict) -> dict:
+    """A premium video is a Premium asset whose uploaded file is a video. It is
+    streamed in the site's own player only, so it never carries an external link."""
+    if not data.get("is_video"):
+        data["is_video"] = False
+        return data
+    if data.get("category") != "Premium":
+        data["is_video"] = False
+        return data
+    file_url = data.get("file_url") or ""
+    if not file_url.startswith("/api/uploads/") or not is_video_filename(file_url):
+        raise HTTPException(400, "Premium videos need an uploaded MP4, WebM, MOV or M4V file")
+    data["external_url"] = ""
     data["is_updated"] = False
     data["updated_at"] = ""
     return data
@@ -1130,6 +1157,22 @@ async def require_asset_access(request: Request, asset: dict):
     require_premium_terms(user)
 
 
+def is_premium_video(asset: Optional[dict]) -> bool:
+    return bool(asset and asset.get("category") == "Premium" and asset.get("is_video"))
+
+
+async def require_upload_file_access(request: Request, asset: Optional[dict]):
+    """Raw file access. Premium videos are watch-only, so their file is only
+    reachable through the stream endpoint, except for staff who manage assets."""
+    if not asset:
+        return
+    await require_asset_access(request, asset)
+    if is_premium_video(asset):
+        user = await request_user(request)
+        if not can_manage_assets(user):
+            raise HTTPException(status_code=403, detail="Premium videos can only be watched on the site")
+
+
 # ---------- Models ----------
 class Asset(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
@@ -1153,6 +1196,7 @@ class Asset(BaseModel):
     download_count: int = 0
     view_count: int = 0
     has_external_url: Optional[bool] = False
+    is_video: bool = False                    # Premium watch-only video (streamed, never downloadable)
     created_at: str = Field(default_factory=now_iso)
 
 
@@ -1174,6 +1218,7 @@ class AssetCreate(BaseModel):
     custom_category_id: Optional[str] = ""
     is_updated: Optional[bool] = False
     updated_at: Optional[str] = ""
+    is_video: Optional[bool] = False
 
 
 class AssetUpdate(BaseModel):
@@ -1194,6 +1239,7 @@ class AssetUpdate(BaseModel):
     custom_category_id: Optional[str] = None
     is_updated: Optional[bool] = None
     updated_at: Optional[str] = None
+    is_video: Optional[bool] = None
 
 
 class Pack(BaseModel):
@@ -1659,6 +1705,7 @@ async def list_extension_assets(request: Request):
         {
             "category": {"$in": categories},
             "file_url": {"$nin": ["", None]},
+            "is_video": {"$ne": True},
         },
         {"_id": 0},
     ).sort("created_at", -1).to_list(2000)
@@ -2055,10 +2102,12 @@ async def upload_file(
         ".png", ".jpg", ".jpeg", ".gif", ".webp", ".jfif",
         ".mp3", ".wav", ".ogg", ".m4a", ".aac", ".flac",
         ".zip", ".rar", ".7z", ".aep", ".prfpset", ".mogrt", ".ffx", ".cube",
-    }
+    } | VIDEO_EXTENSIONS
     if ext not in allowed_extensions:
         raise HTTPException(status_code=400, detail="This file type is not allowed")
     file_id = f"{uuid.uuid4().hex}{ext}"
+    if ext in VIDEO_EXTENSIONS:
+        return await store_video_upload(file, file_id, original_name)
     content = await file.read(MAX_UPLOAD_BYTES + 1)
     if len(content) > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail=f"File exceeds the {MAX_UPLOAD_BYTES // (1024 * 1024)}MB limit")
@@ -2079,6 +2128,45 @@ async def upload_file(
         dest = UPLOAD_DIR / file_id
         dest.write_bytes(content)
         size = dest.stat().st_size
+    return {
+        "url": f"/api/uploads/{file_id}",
+        "filename": original_name,
+        "original_filename": original_name,
+        "size": size,
+    }
+
+
+async def store_video_upload(file: UploadFile, file_id: str, original_name: str) -> dict:
+    """Videos can be large, so they are copied in chunks instead of read into memory."""
+    dest = UPLOAD_DIR / file_id
+    size = 0
+    try:
+        with open(dest, "wb") as out:
+            while True:
+                chunk = await file.read(1024 * 1024)
+                if not chunk:
+                    break
+                size += len(chunk)
+                if size > MAX_VIDEO_UPLOAD_BYTES:
+                    raise HTTPException(status_code=413, detail=f"Video exceeds the {MAX_VIDEO_UPLOAD_BYTES // (1024 * 1024)}MB limit")
+                out.write(chunk)
+        if USE_OBJECT_STORAGE:
+            try:
+                await asyncio.to_thread(
+                    s3.upload_file,
+                    str(dest),
+                    S3_BUCKET,
+                    file_id,
+                    ExtraArgs={"ContentType": file.content_type or mimetypes.guess_type(original_name)[0] or "video/mp4"},
+                )
+            except Exception:
+                logging.exception("Object storage video upload failed")
+                raise HTTPException(status_code=502, detail="Upload storage is temporarily unavailable")
+            finally:
+                dest.unlink(missing_ok=True)
+    except HTTPException:
+        dest.unlink(missing_ok=True)
+        raise
     return {
         "url": f"/api/uploads/{file_id}",
         "filename": original_name,
@@ -2138,8 +2226,7 @@ async def upload_direct_url(
     if Path(filename).name != filename:
         raise HTTPException(status_code=400, detail="Invalid filename")
     asset = await upload_asset_for_filename(filename)
-    if asset:
-        await require_asset_access(request, asset)
+    await require_upload_file_access(request, asset)
     url = await build_upload_access_url(filename, asset, request, download=download, name=name)
     return {"url": url, "expires_in_seconds": 900 if USE_OBJECT_STORAGE else None}
 
@@ -2155,8 +2242,7 @@ async def serve_upload(
         raise HTTPException(status_code=400, detail="Invalid filename")
 
     asset = await upload_asset_for_filename(filename)
-    if asset:
-        await require_asset_access(request, asset)
+    await require_upload_file_access(request, asset)
 
     if USE_OBJECT_STORAGE:
         url = await build_upload_access_url(filename, asset, request, download=download, name=name)
@@ -2237,13 +2323,16 @@ async def list_assets(
         doc["has_external_url"] = bool(doc.get("external_url"))
         if doc.get("category") == "Premium" and not can_manage:
             doc["external_url"] = ""
+            if doc.get("is_video"):
+                doc["file_url"] = ""
+                doc["original_filename"] = ""
     return docs
 
 
 @api_router.post("/assets", response_model=Asset)
 async def create_asset(payload: AssetCreate, request: Request):
     user = await require_uploader(request)
-    data = normalize_asset_video_payload(payload.model_dump())
+    data = normalize_premium_video_payload(normalize_asset_video_payload(payload.model_dump()))
     if user_is_temp_mod(user) and data.get("category") == "Premium":
         raise HTTPException(status_code=403, detail="Temporary moderators cannot publish Premium assets")
     asset = Asset(**data)
@@ -2274,6 +2363,13 @@ async def update_asset(
         updates["original_filename"] = ""
         updates["is_updated"] = False
         updates["updated_at"] = ""
+
+    # Re-check the watch-only flag against the merged asset whenever it could change.
+    if {"is_video", "category", "file_url", "external_url"} & set(updates):
+        merged = normalize_premium_video_payload({**existing, **updates, "category": next_category})
+        updates["is_video"] = merged["is_video"]
+        if merged["is_video"]:
+            updates["external_url"] = ""
 
     update_markable = next_category in {"Overlays", "Sound FX"}
     if updates.get("is_updated") is True:
@@ -2432,6 +2528,8 @@ async def increment_download(asset_id: str, request: Request):
     if not asset:
         raise HTTPException(404, "Asset not found")
     await require_asset_access(request, asset)
+    if is_premium_video(asset):
+        raise HTTPException(400, "Premium videos are watch-only")
     res = await db.assets.update_one({"id": asset_id}, {"$inc": {"download_count": 1}})
     if res.matched_count == 0:
         raise HTTPException(404, "Asset not found")
@@ -2451,8 +2549,10 @@ async def increment_video_view(asset_id: str, request: Request):
     asset = await db.assets.find_one({"id": asset_id}, {"_id": 0})
     if not asset:
         raise HTTPException(404, "Asset not found")
-    if asset.get("category") != "Videos":
+    if asset.get("category") != "Videos" and not is_premium_video(asset):
         raise HTTPException(400, "Views can only be tracked for video assets")
+    if is_premium_video(asset):
+        await require_asset_access(request, asset)
     res = await db.assets.update_one({"id": asset_id}, {"$inc": {"view_count": 1}})
     if res.matched_count == 0:
         raise HTTPException(404, "Asset not found")
@@ -2476,6 +2576,8 @@ async def create_premium_download_link(asset_id: str, request: Request):
     await require_asset_access(request, asset)
     if asset.get("category") != "Premium":
         raise HTTPException(400, "Temporary links are only required for Premium assets")
+    if is_premium_video(asset):
+        raise HTTPException(400, "Premium videos are watch-only")
     if not asset.get("external_url"):
         raise HTTPException(404, "This Premium asset does not have an external link")
 
@@ -2542,6 +2644,129 @@ async def get_premium_download(token: str, request: Request):
         "single_use": False,
         "encrypted": True,
     }
+
+
+# Premium videos (watch-only) ---------------------------------------------
+def premium_video_ids(asset: dict) -> str:
+    match = re.match(r"^/api/uploads/([^/?#]+)$", asset.get("file_url") or "")
+    if not match or Path(match.group(1)).name != match.group(1):
+        raise HTTPException(404, "Video file not found")
+    return match.group(1)
+
+
+@api_router.post("/assets/{asset_id}/stream-token")
+async def create_premium_video_stream_token(asset_id: str, request: Request):
+    user = await request_user(request, required=True)
+    asset = await db.assets.find_one({"id": asset_id}, {"_id": 0})
+    if not asset or not is_premium_video(asset):
+        raise HTTPException(404, "Video not found")
+    await require_asset_access(request, asset)
+    premium_video_ids(asset)
+    now_ts = int(time.time())
+    expires_at = now_ts + VIDEO_STREAM_TOKEN_TTL_SECONDS
+    token = jwt.encode(
+        {"typ": "video-stream", "sub": user["id"], "aid": asset_id, "iat": now_ts, "exp": expires_at},
+        JWT_SECRET,
+        algorithm="HS256",
+    )
+    return {
+        "url": f"/api/assets/{asset_id}/stream?t={quote(token)}",
+        "expires_at": expires_at,
+        "expires_in_seconds": VIDEO_STREAM_TOKEN_TTL_SECONDS,
+        # Shown over the picture so a screen recording can be traced back to the account.
+        "watermark": user.get("email") or user.get("name") or user["id"][:8],
+    }
+
+
+@api_router.get("/assets/{asset_id}/stream")
+async def stream_premium_video(asset_id: str, request: Request, t: str = ""):
+    try:
+        claims = jwt.decode(t, JWT_SECRET, algorithms=["HS256"])
+    except jwt.PyJWTError:
+        raise HTTPException(status_code=401, detail="Video session expired")
+    if claims.get("typ") != "video-stream" or claims.get("aid") != asset_id:
+        raise HTTPException(status_code=401, detail="Video session expired")
+    user = await db.users.find_one({"id": claims.get("sub")}, {"_id": 0})
+    if not user:
+        raise HTTPException(status_code=401, detail="Video session expired")
+    if not can_manage_assets(user):
+        if not has_premium_access(user):
+            raise HTTPException(status_code=402, detail="Premium subscription required")
+        require_premium_terms(user)
+    asset = await db.assets.find_one({"id": asset_id}, {"_id": 0})
+    if not asset or not is_premium_video(asset):
+        raise HTTPException(404, "Video not found")
+    filename = premium_video_ids(asset)
+
+    # Players always ask for byte ranges; a plain whole-file GET is a download attempt.
+    range_header = request.headers.get("range") or ""
+    match = re.match(r"bytes=(\d+)-(\d*)$", range_header.strip())
+    if not match:
+        raise HTTPException(status_code=416, detail="Premium videos can only be watched on the site")
+
+    media_type = mimetypes.guess_type(filename)[0] or "video/mp4"
+    if USE_OBJECT_STORAGE:
+        try:
+            head = await asyncio.to_thread(s3.head_object, Bucket=S3_BUCKET, Key=filename)
+        except Exception:
+            raise HTTPException(404, "Video file not found")
+        file_size = int(head.get("ContentLength") or 0)
+        media_type = head.get("ContentType") or media_type
+    else:
+        file_path = UPLOAD_DIR / filename
+        if not file_path.exists():
+            raise HTTPException(404, "Video file not found")
+        file_size = file_path.stat().st_size
+
+    start = int(match.group(1))
+    end = int(match.group(2)) if match.group(2) else file_size - 1
+    # Serve in bounded pieces so no single response is the whole file.
+    end = min(end, file_size - 1, start + VIDEO_STREAM_CHUNK_BYTES - 1)
+    if start >= file_size or start > end:
+        raise HTTPException(status_code=416, detail="Invalid range", headers={"Content-Range": f"bytes */{file_size}"})
+    length = end - start + 1
+    headers = {
+        "Accept-Ranges": "bytes",
+        "Content-Range": f"bytes {start}-{end}/{file_size}",
+        "Content-Length": str(length),
+        "Content-Disposition": "inline",
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+        "Cross-Origin-Resource-Policy": "same-site",
+    }
+
+    if USE_OBJECT_STORAGE:
+        try:
+            obj = await asyncio.to_thread(s3.get_object, Bucket=S3_BUCKET, Key=filename, Range=f"bytes={start}-{end}")
+        except Exception:
+            logging.exception("Premium video stream failed")
+            raise HTTPException(404, "Video file not found")
+        body = obj["Body"]
+
+        async def iter_s3():
+            try:
+                while True:
+                    chunk = await asyncio.to_thread(body.read, 256 * 1024)
+                    if not chunk:
+                        break
+                    yield chunk
+            finally:
+                await asyncio.to_thread(body.close)
+
+        return StreamingResponse(iter_s3(), status_code=206, headers=headers, media_type=media_type)
+
+    def iter_file():
+        with open(file_path, "rb") as f:
+            f.seek(start)
+            remaining = length
+            while remaining > 0:
+                data = f.read(min(256 * 1024, remaining))
+                if not data:
+                    break
+                remaining -= len(data)
+                yield data
+
+    return StreamingResponse(iter_file(), status_code=206, headers=headers, media_type=media_type)
 
 
 # Packs -----------------------------------------------------------------

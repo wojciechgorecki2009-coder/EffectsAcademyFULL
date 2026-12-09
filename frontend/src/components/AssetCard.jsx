@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/auth";
 import { playGlobalAudio, toggleGlobalAudio, useGlobalAudio } from "@/lib/globalAudio";
 import UploadModal from "@/components/UploadModal";
 import { CreatorName } from "@/components/CreatorLink";
+import PremiumVideoPlayer from "@/components/PremiumVideoPlayer";
 import {
   Dialog,
   DialogContent,
@@ -164,6 +165,9 @@ export default function AssetCard({ asset, featured = false, onChanged, allAsset
   const isAudio = asset.category === "Audios";
   const isVideo = asset.category === "Videos";
   const isPremium = asset.category === "Premium";
+  // Premium videos are watch-only: they play in the site's own player and are never downloadable.
+  const isPremiumVideo = isPremium && Boolean(asset.is_video);
+  const isWatchable = isVideo || isPremiumVideo;
   const isUpdated = isRecentlyUpdated(asset);
   const isNew = !isUpdated && isRecentlyAdded(asset);
   const isLockedPremium = isPremium && !hasPremium;
@@ -250,6 +254,11 @@ export default function AssetCard({ asset, featured = false, onChanged, allAsset
       recordVideoView();
       return;
     }
+    if (isPremiumVideo) {
+      // The player records the view when playback actually starts.
+      setPreviewOpen(true);
+      return;
+    }
     setDownloading(true);
     toast.success("Starting download...");
     try {
@@ -295,6 +304,7 @@ export default function AssetCard({ asset, featured = false, onChanged, allAsset
         custom_category_id: asset.custom_category_id || "",
         is_updated: false,
         updated_at: "",
+        is_video: Boolean(asset.is_video),
       };
       await api.post("/assets", copy);
       toast.success("Asset duplicated.");
@@ -324,6 +334,8 @@ export default function AssetCard({ asset, featured = false, onChanged, allAsset
     if (isVideo && youtubeEmbed) {
       setPreviewOpen(true);
       recordVideoView();
+    } else if (isPremiumVideo) {
+      setPreviewOpen(true);
     } else if (!isAudio && thumbnailSrc) {
       setPreviewOpen(true);
     }
@@ -382,7 +394,7 @@ export default function AssetCard({ asset, featured = false, onChanged, allAsset
 
   const actionLabel = isLockedPremium
     ? "Unlock Premium"
-    : isVideo
+    : isWatchable
       ? "Watch"
       : hasAudioPlayback
         ? (isActiveAudio && globalAudio.playing ? "Pause" : "Play")
@@ -391,7 +403,7 @@ export default function AssetCard({ asset, featured = false, onChanged, allAsset
           : "Download";
   const ActionIcon = isLockedPremium
     ? LockKeyhole
-    : (isVideo || hasAudioPlayback)
+    : (isWatchable || hasAudioPlayback)
       ? (isActiveAudio && globalAudio.playing ? Pause : Play)
       : Download;
   // The creator's name links to their page when a credit link is set (Stats page).
@@ -424,8 +436,8 @@ export default function AssetCard({ asset, featured = false, onChanged, allAsset
             <button
               type="button"
               onClick={hasAudioPlayback ? playAudio : openPreview}
-              className={`block h-full w-full text-left ${hasAudioPlayback ? "cursor-pointer" : !isAudio || isVideo ? "cursor-zoom-in" : "cursor-default"}`}
-              title={hasAudioPlayback ? "Play audio" : isVideo ? "Watch video" : !isAudio ? "Open larger preview" : undefined}
+              className={`block h-full w-full text-left ${hasAudioPlayback || isPremiumVideo ? "cursor-pointer" : !isAudio || isVideo ? "cursor-zoom-in" : "cursor-default"}`}
+              title={hasAudioPlayback ? "Play audio" : isWatchable ? "Watch video" : !isAudio ? "Open larger preview" : undefined}
             >
               <PreviewMedia
                 src={thumbnailSrc}
@@ -464,7 +476,11 @@ export default function AssetCard({ asset, featured = false, onChanged, allAsset
               <LinkIcon /> External
             </span>
           )}
-          {thumbnailIsVideo && (
+          {isPremiumVideo ? (
+            <span className="media-chip chip pointer-events-none absolute bottom-2.5 left-2.5 z-[2]">
+              <Film /> Video · Watch only
+            </span>
+          ) : thumbnailIsVideo && (
             <span className="media-chip chip pointer-events-none absolute bottom-2.5 left-2.5 z-[2] max-sm:hidden">
               <Film /> Motion preview
             </span>
@@ -475,8 +491,8 @@ export default function AssetCard({ asset, featured = false, onChanged, allAsset
             </div>
           )}
 
-          {(isVideo || hasAudioPlayback) && (
-            <div className={`asset-card-play ${isVideo || isActiveAudio ? "is-visible" : ""}`} aria-hidden="true">
+          {(isWatchable || hasAudioPlayback) && !isLockedPremium && (
+            <div className={`asset-card-play ${isWatchable || isActiveAudio ? "is-visible" : ""}`} aria-hidden="true">
               <span>
                 {isActiveAudio && globalAudio.playing ? <Pause className="h-5 w-5" /> : <Play className="ml-0.5 h-5 w-5" />}
               </span>
@@ -504,7 +520,7 @@ export default function AssetCard({ asset, featured = false, onChanged, allAsset
               <span className="dot shrink-0" style={{ color: color.text }} />
               {asset.category}
             </span>
-            {!isVideo ? (
+            {!isWatchable ? (
               <span className="inline-flex items-center gap-1 tabular-nums text-ink-3" title="Downloads">
                 <Download className="h-3.5 w-3.5" />
                 {downloadCount}
@@ -523,7 +539,7 @@ export default function AssetCard({ asset, featured = false, onChanged, allAsset
 
           {isPremium && (
             <p className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-ink-2 sm:text-[12.5px]">
-              <Crown className="h-3.5 w-3.5 text-[#ffb340]" /> Included with membership
+              <Crown className="h-3.5 w-3.5 text-[#ffb340]" /> {isPremiumVideo ? "Members-only video" : "Included with membership"}
             </p>
           )}
 
@@ -605,7 +621,7 @@ export default function AssetCard({ asset, featured = false, onChanged, allAsset
 
       {!isAudio && (
         <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
-          <DialogContent className="max-h-[92vh] max-w-4xl overflow-y-auto">
+          <DialogContent className={`max-h-[92vh] overflow-y-auto ${isPremiumVideo ? "max-w-5xl" : "max-w-4xl"}`}>
             <DialogHeader>
               <p className="eyebrow eyebrow-c inline-flex items-center gap-1.5" style={{ "--c": color.text }}>
                 <span className="dot" /> {asset.category}
@@ -615,10 +631,16 @@ export default function AssetCard({ asset, featured = false, onChanged, allAsset
                 {asset.title}
               </DialogTitle>
               <DialogDescription>
-                {isVideo ? "YouTube playback" : isPremium ? "Included with membership" : asset.category}
+                {isVideo ? "YouTube playback" : isPremiumVideo ? "Premium video · watch on Effects Academy only" : isPremium ? "Included with membership" : asset.category}
               </DialogDescription>
             </DialogHeader>
-            {isVideo && youtubeEmbed ? (
+            {isPremiumVideo ? (
+              <PremiumVideoPlayer
+                asset={asset}
+                poster={thumbnailIsVideo ? "" : thumbnailSrc}
+                onView={setViewCount}
+              />
+            ) : isVideo && youtubeEmbed ? (
               <div className="aspect-video w-full overflow-hidden rounded-2xl bg-black shadow-[var(--shadow-card)]">
                 <iframe
                   src={youtubeEmbed}

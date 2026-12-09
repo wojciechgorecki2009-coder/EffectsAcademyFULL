@@ -21,7 +21,7 @@ ALLOWED_UPLOAD_EXTENSIONS = {
     ".png", ".jpg", ".jpeg", ".gif", ".webp", ".jfif",
     ".mp3", ".wav", ".ogg", ".m4a", ".aac", ".flac",
     ".zip", ".rar", ".7z", ".aep", ".prfpset", ".mogrt", ".ffx", ".cube",
-}
+} | server.VIDEO_EXTENSIONS
 
 
 def billing_error_response(status_code: int, detail: str, request: Request) -> JSONResponse:
@@ -156,8 +156,10 @@ async def create_direct_upload(request: Request):
     size = int(payload.get("size") or 0)
     if size <= 0:
         raise HTTPException(status_code=400, detail="File is empty")
-    if size > server.MAX_UPLOAD_BYTES:
-        raise HTTPException(status_code=413, detail=f"File exceeds the {server.MAX_UPLOAD_BYTES // (1024 * 1024)}MB limit")
+    # Premium videos go straight to storage, so they get their own, larger limit.
+    limit = server.MAX_VIDEO_UPLOAD_BYTES if ext in server.VIDEO_EXTENSIONS else server.MAX_UPLOAD_BYTES
+    if size > limit:
+        raise HTTPException(status_code=413, detail=f"File exceeds the {limit // (1024 * 1024)}MB limit")
 
     content_type = str(payload.get("content_type") or mimetypes.guess_type(original_name)[0] or "application/octet-stream")
     file_id = f"{uuid.uuid4().hex}{ext}"
@@ -204,8 +206,7 @@ async def create_direct_playback_url(
         {"file_url": f"/api/uploads/{filename}"},
         {"_id": 0},
     )
-    if asset:
-        await server.require_asset_access(request, asset)
+    await server.require_upload_file_access(request, asset)
 
     if not server.USE_OBJECT_STORAGE:
         return {"url": f"/api/uploads/{filename}"}
@@ -310,8 +311,7 @@ async def serve_upload_with_audio_proxy(
         {"file_url": f"/api/uploads/{filename}"},
         {"_id": 0},
     )
-    if asset:
-        await server.require_asset_access(request, asset)
+    await server.require_upload_file_access(request, asset)
 
     media_type, _ = mimetypes.guess_type(filename)
     media_type = media_type or "application/octet-stream"

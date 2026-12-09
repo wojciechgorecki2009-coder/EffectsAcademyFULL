@@ -16,12 +16,13 @@ import {
   SelectContent,
   SelectItem,
 } from "@/components/ui/select";
-import { Upload, ImagePlus, RefreshCw } from "lucide-react";
+import { Upload, ImagePlus, RefreshCw, Clapperboard, ShieldCheck } from "lucide-react";
 import { api, CATEGORIES, SHOWS, FILE_BASE } from "@/lib/api";
 import { useUploadAccess } from "@/lib/uploadAccess";
 import { toast } from "sonner";
 
 const THUMBNAIL_ACCEPT = "image/*,video/mp4,video/webm,video/quicktime,video/x-m4v";
+const PREMIUM_VIDEO_ACCEPT = "video/mp4,video/webm,video/quicktime,video/x-m4v,.mp4,.webm,.mov,.m4v";
 
 const initial = {
   title: "",
@@ -39,6 +40,7 @@ const initial = {
   external_url: "",
   is_updated: false,
   updated_at: "",
+  is_video: false,
 };
 
 const UPDATE_MARKABLE_CATEGORIES = new Set(["Overlays", "Sound FX"]);
@@ -53,6 +55,52 @@ const isTypingTarget = (target) => {
   if (!target?.closest) return false;
   return Boolean(target.closest("input, textarea, select, [contenteditable='true'], [role='textbox']"));
 };
+
+/* Grabs a frame from a local video file so a Premium video gets a thumbnail
+   without the moderator making one. Resolves null when the browser can't
+   decode the file (some MOV/HEVC files), and the upload carries on. */
+function captureVideoFrame(file) {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const video = document.createElement("video");
+    let settled = false;
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      video.removeAttribute("src");
+      video.load();
+      URL.revokeObjectURL(url);
+      resolve(result);
+    };
+    const timer = setTimeout(() => finish(null), 10000);
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = "auto";
+    video.onerror = () => finish(null);
+    video.onloadedmetadata = () => {
+      const duration = Number.isFinite(video.duration) ? video.duration : 0;
+      video.currentTime = Math.min(2, duration * 0.1);
+    };
+    video.onseeked = () => {
+      try {
+        const scale = Math.min(1, 1280 / (video.videoWidth || 1280));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round((video.videoWidth || 1280) * scale);
+        canvas.height = Math.round((video.videoHeight || 720) * scale);
+        canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob((blob) => {
+          finish(blob ? new File([blob], `${file.name.replace(/\.[^.]+$/, "")}-thumbnail.jpg`, { type: "image/jpeg" }) : null);
+        }, "image/jpeg", 0.84);
+      } catch {
+        finish(null);
+      }
+    };
+    video.src = url;
+  });
+}
+
+const isVideoFile = (value = "") => /\.(mp4|webm|mov|m4v)(?:[?#]|$)/i.test(value);
 
 async function compressThumbnail(file) {
   if (!file?.type?.startsWith("image/")) return file;
@@ -152,7 +200,29 @@ export default function UploadModal({ open, onOpenChange, editing, onSaved }) {
   }, [open]);
 
   const setCategory = (v) => {
-    set("category", v);
+    setForm((f) => ({ ...f, category: v, ...(v !== "Premium" ? { is_video: false } : {}) }));
+  };
+
+  const setPremiumVideo = (on) => {
+    setForm((f) => ({
+      ...f,
+      is_video: on,
+      // A watch-only video streams from its uploaded file, never from a link,
+      // and a non-video file can't be played.
+      ...(on ? { external_url: "" } : {}),
+      ...(on && f.file_url && !isVideoFile(f.file_url) && !isVideoFile(f.original_filename)
+        ? { file_url: "", original_filename: "" }
+        : {}),
+    }));
+  };
+
+  const uploadPremiumVideo = async (file) => {
+    const needsThumbnail = !form.thumbnail_url;
+    const frame = needsThumbnail ? await captureVideoFrame(file) : null;
+    await uploadFile(file, "file_url");
+    if (frame) {
+      await uploadFile(frame, "thumbnail_url");
+    }
   };
 
   const uploadViaBackend = async (file, onProgress) => {
@@ -229,6 +299,8 @@ export default function UploadModal({ open, onOpenChange, editing, onSaved }) {
     if (!form.title.trim()) return toast.error("Title is required.");
     if (form.category === "Videos" && !isYouTubeUrl(form.external_url))
       return toast.error("Videos need a valid YouTube link.");
+    if (isPremiumVideo && !(isVideoFile(form.file_url) || isVideoFile(form.original_filename)))
+      return toast.error("Upload the video file (MP4, WebM or MOV).");
     if (!form.file_url && !form.external_url)
       return toast.error("Provide a file upload or external link.");
     setSubmitting(true);
@@ -237,6 +309,8 @@ export default function UploadModal({ open, onOpenChange, editing, onSaved }) {
         ...form,
         file_url: form.category === "Videos" ? "" : form.file_url,
         original_filename: form.category === "Videos" ? "" : form.original_filename,
+        is_video: isPremiumVideo,
+        external_url: isPremiumVideo ? "" : form.external_url,
         bpm: "",
         genre: form.genre || form.bpm || "",
         ...(editing?.id && !canMarkUpdated ? { is_updated: false, updated_at: "" } : {}),
@@ -261,6 +335,8 @@ export default function UploadModal({ open, onOpenChange, editing, onSaved }) {
   const isVideo = form.category === "Videos";
   const isPF = form.category === "Project Files";
   const isTorrent = form.category === "Torrents";
+  const isPremiumCategory = form.category === "Premium";
+  const isPremiumVideo = isPremiumCategory && Boolean(form.is_video);
   const categoryOptions = canDelete ? CATEGORIES : CATEGORIES.filter((c) => c !== "Premium");
   const canMarkUpdated = Boolean(editing?.id) && UPDATE_MARKABLE_CATEGORIES.has(form.category);
   const creatorSuggestions = Array.from(
@@ -303,7 +379,9 @@ export default function UploadModal({ open, onOpenChange, editing, onSaved }) {
           <DialogDescription className="text-ink-2">
             {isVideo
               ? "Paste a YouTube link and it will play directly inside the Videos tab."
-              : "Pick a category, drop a thumbnail, and add one file or external link."}
+              : isPremiumVideo
+                ? "Upload a video. Premium members watch it in the site's own player and can't download it."
+                : "Pick a category, drop a thumbnail, and add one file or external link."}
           </DialogDescription>
         </DialogHeader>
 
@@ -350,6 +428,32 @@ export default function UploadModal({ open, onOpenChange, editing, onSaved }) {
                 </SelectContent>
               </Select>
             </div>
+
+            {isPremiumCategory && (
+              <label
+                className={`col-span-2 group flex cursor-pointer items-start gap-3 rounded-xl border px-4 py-3 transition-colors ${isPremiumVideo ? "border-[#ffd66b]/35 bg-[#ffd66b]/[0.08]" : "border-[var(--line)] bg-[var(--fill)] hover:bg-[var(--fill-2)]"}`}
+                data-testid="upload-premium-video-toggle"
+              >
+                <span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-all ${isPremiumVideo ? "border-[#ffe49a] bg-[#ffd66b] text-black shadow-[0_0_18px_rgba(255,214,107,0.3)]" : "border-[var(--line-strong)] bg-[var(--fill)] text-transparent"}`}>
+                  <Clapperboard className="h-3.5 w-3.5" />
+                </span>
+                <input
+                  type="checkbox"
+                  checked={isPremiumVideo}
+                  onChange={(e) => setPremiumVideo(e.target.checked)}
+                  className="sr-only"
+                  data-testid="upload-premium-video-checkbox"
+                />
+                <span>
+                  <span className="block text-sm font-semibold text-ink">
+                    This is a Premium video
+                  </span>
+                  <span className="mt-1 block text-xs text-ink-2">
+                    Premium members watch it in the site's own player. There's no download button and no YouTube: the file streams in small pieces with a short-lived pass, and each viewer's email is shown faintly over the picture.
+                  </span>
+                </span>
+              </label>
+            )}
 
             {canMarkUpdated && (
               <label className="col-span-2 group cursor-pointer rounded-xl border border-amber-300/20 bg-amber-300/5 px-4 py-3 flex items-start gap-3 hover:bg-amber-300/10 transition-colors">
@@ -572,25 +676,43 @@ export default function UploadModal({ open, onOpenChange, editing, onSaved }) {
               )}
             </div>
 
-            <div className={`col-span-2 grid ${isVideo ? "grid-cols-1" : "grid-cols-2"} gap-3 mt-2 pt-3 border-t border-[var(--line)]`}>
+            <div className={`col-span-2 grid ${isVideo || isPremiumVideo ? "grid-cols-1" : "grid-cols-2"} gap-3 mt-2 pt-3 border-t border-[var(--line)]`}>
               {!isVideo && (
               <div>
                 <label className="text-xs font-semibold text-ink-3">
-                  File Upload (≤ 50MB)
+                  {isPremiumVideo ? "Video file (MP4 / WebM / MOV)" : "File Upload (≤ 50MB)"}
                 </label>
-                <label className="mt-1 flex items-center justify-center gap-2 h-11 cursor-pointer bg-[var(--fill)] border border-dashed border-[var(--line)] rounded-md hover:bg-[var(--fill-2)] btn-press text-sm text-ink-2">
-                  <Upload className="w-4 h-4" />
-                  {uploadLabel("file_url", Boolean(form.file_url))}
+                <label className={`mt-1 flex items-center justify-center gap-2 cursor-pointer bg-[var(--fill)] border border-dashed border-[var(--line)] rounded-md hover:bg-[var(--fill-2)] btn-press text-sm text-ink-2 ${isPremiumVideo ? "h-16" : "h-11"}`}>
+                  {isPremiumVideo ? <Clapperboard className="w-4 h-4" /> : <Upload className="w-4 h-4" />}
+                  {isPremiumVideo && uploadingField !== "file_url" && !form.file_url
+                    ? "Click to upload the video"
+                    : uploadLabel("file_url", Boolean(form.file_url))}
                   <input
                     type="file"
                     hidden
-                    onChange={(e) =>
-                      e.target.files?.[0] && uploadFile(e.target.files[0], "file_url")
-                    }
+                    accept={isPremiumVideo ? PREMIUM_VIDEO_ACCEPT : undefined}
+                    data-testid="upload-file-input"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      if (!file) return;
+                      if (isPremiumVideo) uploadPremiumVideo(file);
+                      else uploadFile(file, "file_url");
+                    }}
                   />
                 </label>
+                {isPremiumVideo && (
+                  <p className="mt-1.5 flex items-start gap-1.5 text-xs text-ink-3">
+                    <ShieldCheck className="mt-px h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      {form.original_filename ? `${form.original_filename} · ` : ""}
+                      If there's no thumbnail yet, a frame from the video is used. H.264 MP4 plays in every browser.
+                    </span>
+                  </p>
+                )}
               </div>
               )}
+              {!isPremiumVideo && (
               <div>
                 <label className="text-xs font-semibold text-ink-3">
                   {isVideo ? "YouTube URL" : "External URL (Drive / Mega)"}
@@ -608,6 +730,7 @@ export default function UploadModal({ open, onOpenChange, editing, onSaved }) {
                   </p>
                 )}
               </div>
+              )}
             </div>
           </div>
 
