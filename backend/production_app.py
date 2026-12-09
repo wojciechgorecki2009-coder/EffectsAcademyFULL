@@ -202,10 +202,7 @@ async def create_direct_playback_url(
     if not is_audio_upload(filename, media_type):
         raise HTTPException(status_code=400, detail="Direct playback is only available for audio files")
 
-    asset = await server.db.assets.find_one(
-        {"file_url": f"/api/uploads/{filename}"},
-        {"_id": 0},
-    )
+    asset = await server.upload_asset_for_filename(filename)
     await server.require_upload_file_access(request, asset)
 
     if not server.USE_OBJECT_STORAGE:
@@ -307,10 +304,7 @@ async def serve_upload_with_audio_proxy(
     if Path(filename).name != filename:
         raise HTTPException(status_code=400, detail="Invalid filename")
 
-    asset = await server.db.assets.find_one(
-        {"file_url": f"/api/uploads/{filename}"},
-        {"_id": 0},
-    )
+    asset = await server.upload_asset_for_filename(filename)
     await server.require_upload_file_access(request, asset)
 
     media_type, _ = mimetypes.guess_type(filename)

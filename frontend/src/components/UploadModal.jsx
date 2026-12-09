@@ -48,6 +48,9 @@ const CUSTOM_CREATOR_VALUE = "__new_creator__";
 
 const isVideoPreview = (url = "") => /\.(mp4|webm|mov|m4v)(?:[?#]|$)/i.test(url);
 
+const isDriveUrl = (url = "") =>
+  /^https?:\/\/(drive|docs)\.google\.com\/.*(\/d\/|[?&]id=)[\w-]{10,}/i.test(url.trim());
+
 const isYouTubeUrl = (url = "") =>
   /^https?:\/\/(www\.)?(youtube\.com|youtu\.be)\//i.test(url.trim());
 
@@ -207,9 +210,9 @@ export default function UploadModal({ open, onOpenChange, editing, onSaved }) {
     setForm((f) => ({
       ...f,
       is_video: on,
-      // A watch-only video streams from its uploaded file, never from a link,
-      // and a non-video file can't be played.
-      ...(on ? { external_url: "" } : {}),
+      // A watch-only video plays an uploaded video, a Drive video or a YouTube
+      // video. Any other link or file can't be played.
+      ...(on && !isDriveUrl(f.external_url) && !isYouTubeUrl(f.external_url) ? { external_url: "" } : {}),
       ...(on && f.file_url && !isVideoFile(f.file_url) && !isVideoFile(f.original_filename)
         ? { file_url: "", original_filename: "" }
         : {}),
@@ -220,6 +223,8 @@ export default function UploadModal({ open, onOpenChange, editing, onSaved }) {
     const needsThumbnail = !form.thumbnail_url;
     const frame = needsThumbnail ? await captureVideoFrame(file) : null;
     await uploadFile(file, "file_url");
+    // The newest choice wins: an uploaded file replaces a pasted link.
+    setForm((f) => (f.file_url ? { ...f, external_url: "" } : f));
     if (frame) {
       await uploadFile(frame, "thumbnail_url");
     }
@@ -299,8 +304,13 @@ export default function UploadModal({ open, onOpenChange, editing, onSaved }) {
     if (!form.title.trim()) return toast.error("Title is required.");
     if (form.category === "Videos" && !isYouTubeUrl(form.external_url))
       return toast.error("Videos need a valid YouTube link.");
-    if (isPremiumVideo && !(isVideoFile(form.file_url) || isVideoFile(form.original_filename)))
-      return toast.error("Upload the video file (MP4, WebM or MOV).");
+    if (
+      isPremiumVideo &&
+      !isDriveUrl(form.external_url) &&
+      !isYouTubeUrl(form.external_url) &&
+      !(isVideoFile(form.file_url) || isVideoFile(form.original_filename))
+    )
+      return toast.error("Upload a video, or paste a Google Drive or YouTube link.");
     if (!form.file_url && !form.external_url)
       return toast.error("Provide a file upload or external link.");
     setSubmitting(true);
@@ -310,7 +320,9 @@ export default function UploadModal({ open, onOpenChange, editing, onSaved }) {
         file_url: form.category === "Videos" ? "" : form.file_url,
         original_filename: form.category === "Videos" ? "" : form.original_filename,
         is_video: isPremiumVideo,
-        external_url: isPremiumVideo ? "" : form.external_url,
+        external_url: isPremiumVideo
+          ? (isDriveUrl(form.external_url) || isYouTubeUrl(form.external_url) ? form.external_url.trim() : "")
+          : form.external_url,
         bpm: "",
         genre: form.genre || form.bpm || "",
         ...(editing?.id && !canMarkUpdated ? { is_updated: false, updated_at: "" } : {}),
@@ -380,7 +392,7 @@ export default function UploadModal({ open, onOpenChange, editing, onSaved }) {
             {isVideo
               ? "Paste a YouTube link and it will play directly inside the Videos tab."
               : isPremiumVideo
-                ? "Upload a video. Premium members watch it in the site's own player and can't download it."
+                ? "Upload a video or link one from Google Drive or YouTube. Premium members watch it in the site's own player and can't download it."
                 : "Pick a category, drop a thumbnail, and add one file or external link."}
           </DialogDescription>
         </DialogHeader>
@@ -449,7 +461,7 @@ export default function UploadModal({ open, onOpenChange, editing, onSaved }) {
                     This is a Premium video
                   </span>
                   <span className="mt-1 block text-xs text-ink-2">
-                    Premium members watch it in the site's own player. There's no download button and no YouTube: the file streams in small pieces with a short-lived pass, and each viewer's email is shown faintly over the picture.
+                    Premium members watch it in the site's own player, with a quality menu and no download button. Upload the video or link it from Google Drive or YouTube. Uploaded and Drive videos stream in small pieces with a short-lived pass, and each viewer's email is shown faintly over the picture.
                   </span>
                 </span>
               </label>
@@ -711,6 +723,40 @@ export default function UploadModal({ open, onOpenChange, editing, onSaved }) {
                   </p>
                 )}
               </div>
+              )}
+              {isPremiumVideo && (
+                <div>
+                  <div className="flex items-center gap-3 text-[11px] font-semibold uppercase tracking-wide text-ink-3">
+                    <span className="h-px flex-1 bg-[var(--line)]" /> or link it <span className="h-px flex-1 bg-[var(--line)]" />
+                  </div>
+                  <label className="mt-2 block text-xs font-semibold text-ink-3">
+                    Google Drive or YouTube link
+                  </label>
+                  <Input
+                    value={form.external_url}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      // A pasted link replaces an uploaded file.
+                      setForm((f) => ({
+                        ...f,
+                        external_url: value,
+                        ...(value.trim() && f.file_url ? { file_url: "", original_filename: "" } : {}),
+                      }));
+                    }}
+                    placeholder="https://drive.google.com/file/d/... or https://youtu.be/..."
+                    className="bg-[var(--fill)] border-[var(--line)] mt-1"
+                    data-testid="upload-video-link"
+                  />
+                  <p className="mt-1.5 text-xs leading-relaxed text-ink-3">
+                    {isDriveUrl(form.external_url)
+                      ? "Drive: share the file as \"Anyone with the link\". It's copied into Effects Academy's storage after you publish, so members never see the Drive link. Lower qualities are made automatically."
+                      : isYouTubeUrl(form.external_url)
+                        ? "YouTube: plays through YouTube's embed with the site's controls underneath. Use an unlisted video. YouTube picks the quality itself, and no watermark can be shown."
+                        : form.external_url.trim()
+                          ? "That isn't a Google Drive file link or a YouTube link."
+                          : "Drive videos are copied into the site's storage. YouTube videos play from YouTube."}
+                  </p>
+                </div>
               )}
               {!isPremiumVideo && (
               <div>

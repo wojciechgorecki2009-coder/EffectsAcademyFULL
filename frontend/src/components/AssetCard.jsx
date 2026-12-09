@@ -168,6 +168,20 @@ export default function AssetCard({ asset, featured = false, onChanged, allAsset
   // Premium videos are watch-only: they play in the site's own player and are never downloadable.
   const isPremiumVideo = isPremium && Boolean(asset.is_video);
   const isWatchable = isVideo || isPremiumVideo;
+  // Moderators see how a Premium video's import and quality copies are going.
+  const videoStatusLabel = !isPremiumVideo
+    ? ""
+    : isUploader && asset.video_status === "importing"
+      ? "Importing from Drive…"
+      : isUploader && asset.video_status === "failed"
+        ? "Import failed"
+        : isUploader && asset.video_renditions_status === "processing"
+          ? "Video · making qualities…"
+          : isUploader && asset.video_renditions_status === "failed"
+            ? "Video · qualities failed"
+            : asset.video_source === "youtube"
+              ? "Video · YouTube"
+              : "Video · Watch only";
   const isUpdated = isRecentlyUpdated(asset);
   const isNew = !isUpdated && isRecentlyAdded(asset);
   const isLockedPremium = isPremium && !hasPremium;
@@ -471,14 +485,16 @@ export default function AssetCard({ asset, featured = false, onChanged, allAsset
             )}
           </div>
 
-          {(asset.external_url || asset.has_external_url) && !asset.file_url && (
+          {(asset.external_url || asset.has_external_url) && !asset.file_url && !asset.is_video && (
             <span className="media-chip chip pointer-events-none absolute right-2.5 top-2.5 z-[2]">
               <LinkIcon /> External
             </span>
           )}
           {isPremiumVideo ? (
-            <span className="media-chip chip pointer-events-none absolute bottom-2.5 left-2.5 z-[2]">
-              <Film /> Video · Watch only
+            <span
+              className="media-chip chip pointer-events-none absolute bottom-2.5 left-2.5 z-[2]"
+            >
+              <Film /> {videoStatusLabel}
             </span>
           ) : thumbnailIsVideo && (
             <span className="media-chip chip pointer-events-none absolute bottom-2.5 left-2.5 z-[2] max-sm:hidden">
@@ -540,6 +556,12 @@ export default function AssetCard({ asset, featured = false, onChanged, allAsset
           {isPremium && (
             <p className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-ink-2 sm:text-[12.5px]">
               <Crown className="h-3.5 w-3.5 text-[#ffb340]" /> {isPremiumVideo ? "Members-only video" : "Included with membership"}
+            </p>
+          )}
+
+          {isUploader && isPremiumVideo && asset.video_error && (
+            <p className="mt-1 text-[12px] leading-snug text-[#ff7a7a]" data-testid={`video-error-${asset.id}`}>
+              {asset.video_error}
             </p>
           )}
 

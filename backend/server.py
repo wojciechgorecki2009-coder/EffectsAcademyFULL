@@ -19,6 +19,8 @@ import requests
 import io
 import secrets
 import base64
+import subprocess
+import tempfile
 from collections import defaultdict, deque
 from email.message import EmailMessage
 from pathlib import Path
@@ -114,6 +116,14 @@ VIDEO_EXTENSIONS = {".mp4", ".webm", ".mov", ".m4v"}
 MAX_VIDEO_UPLOAD_BYTES = int(os.environ.get("MAX_VIDEO_UPLOAD_BYTES", str(4 * 1024 * 1024 * 1024)))
 VIDEO_STREAM_TOKEN_TTL_SECONDS = int(os.environ.get("VIDEO_STREAM_TOKEN_TTL_SECONDS", str(45 * 60)))
 VIDEO_STREAM_CHUNK_BYTES = 4 * 1024 * 1024
+# Lower-quality copies made in the background so viewers can pick a resolution.
+VIDEO_TRANSCODE_ENABLED = os.environ.get("VIDEO_TRANSCODE", "1") != "0"
+VIDEO_RENDITION_HEIGHTS = sorted(
+    {int(x) for x in os.environ.get("VIDEO_RENDITIONS", "1080,720,480,360").split(",") if x.strip().isdigit()},
+    reverse=True,
+)
+# Optional: with a Google API key, Drive imports use the official Drive API.
+GOOGLE_DRIVE_API_KEY = os.environ.get("GOOGLE_DRIVE_API_KEY", "")
 PREMIUM_TERMS_VERSION = os.environ.get("PREMIUM_TERMS_VERSION", "2026-09-18")
 PREMIUM_TERMS_PREVIEW_EMAILS = {"limetelly200@gmail.com"}
 PREMIUM_MONTHLY_CURRENCY = os.environ.get("PREMIUM_MONTHLY_CURRENCY", "usd").lower()
@@ -202,19 +212,54 @@ def is_video_filename(value: str = "") -> bool:
     return Path(urlsplit(value or "").path).suffix.lower() in VIDEO_EXTENSIONS
 
 
+def youtube_video_id(url: str = "") -> str:
+    if not is_youtube_url(url):
+        return ""
+    parts = urlsplit(url.strip())
+    host = (parts.hostname or "").lower()
+    if host.endswith("youtu.be"):
+        candidate = parts.path.strip("/").split("/")[0]
+    else:
+        match = re.search(r"(?:^|&)v=([^&]+)", parts.query or "")
+        candidate = match.group(1) if match else ""
+        if not candidate:
+            match = re.match(r"^/(?:shorts|embed|live|v)/([^/?#]+)", parts.path or "")
+            candidate = match.group(1) if match else ""
+    return candidate if re.fullmatch(r"[A-Za-z0-9_-]{6,20}", candidate or "") else ""
+
+
+def drive_file_id(url: str = "") -> str:
+    value = (url or "").strip()
+    if not re.match(r"^https?://(drive|docs)\.google\.com/", value, re.IGNORECASE):
+        return ""
+    match = re.search(r"/(?:file/)?d/([A-Za-z0-9_-]{10,})", value) or re.search(r"[?&]id=([A-Za-z0-9_-]{10,})", value)
+    return match.group(1) if match else ""
+
+
 def normalize_premium_video_payload(data: dict) -> dict:
-    """A premium video is a Premium asset whose uploaded file is a video. It is
-    streamed in the site's own player only, so it never carries an external link."""
-    if not data.get("is_video"):
-        data["is_video"] = False
-        return data
-    if data.get("category") != "Premium":
+    """A premium video is a Premium asset played only in the site's own player.
+    Its source is an uploaded video, a Google Drive link (copied into storage
+    in the background) or a YouTube link (played through YouTube's embed)."""
+    if not data.get("is_video") or data.get("category") != "Premium":
         data["is_video"] = False
         return data
     file_url = data.get("file_url") or ""
-    if not file_url.startswith("/api/uploads/") or not is_video_filename(file_url):
-        raise HTTPException(400, "Premium videos need an uploaded MP4, WebM, MOV or M4V file")
-    data["external_url"] = ""
+    link = (data.get("external_url") or "").strip()
+    has_video_file = file_url.startswith("/api/uploads/") and is_video_filename(file_url)
+    if youtube_video_id(link):
+        data["video_source"] = "youtube"
+        data["file_url"] = ""
+        data["original_filename"] = ""
+    elif drive_file_id(link):
+        data["video_source"] = "drive"
+        if not has_video_file:
+            data["file_url"] = ""
+    elif has_video_file:
+        data["video_source"] = "upload"
+        data["external_url"] = ""
+    else:
+        raise HTTPException(400, "Premium videos need an uploaded video, a Google Drive link or a YouTube link")
+    data["external_url"] = link if data["video_source"] != "upload" else ""
     data["is_updated"] = False
     data["updated_at"] = ""
     return data
@@ -1197,6 +1242,13 @@ class Asset(BaseModel):
     view_count: int = 0
     has_external_url: Optional[bool] = False
     is_video: bool = False                    # Premium watch-only video (streamed, never downloadable)
+    video_source: Optional[str] = ""          # upload | drive | youtube
+    video_status: Optional[str] = ""          # importing | ready | failed
+    video_error: Optional[str] = ""
+    video_height: int = 0                     # short side of the original, e.g. 1080
+    video_renditions: List[dict] = Field(default_factory=list)  # [{"height": 720, "file_url": "/api/uploads/..."}]
+    video_renditions_status: Optional[str] = ""  # pending | processing | done | failed | unavailable
+    video_rev: Optional[str] = ""             # changes on every source edit; stale jobs stop writing
     created_at: str = Field(default_factory=now_iso)
 
 
@@ -2176,8 +2228,9 @@ async def store_video_upload(file: UploadFile, file_id: str, original_name: str)
 
 
 async def upload_asset_for_filename(filename: str):
+    path = f"/api/uploads/{filename}"
     return await db.assets.find_one(
-        {"file_url": f"/api/uploads/{filename}"},
+        {"$or": [{"file_url": path}, {"video_renditions.file_url": path}]},
         {"_id": 0},
     )
 
@@ -2326,6 +2379,14 @@ async def list_assets(
             if doc.get("is_video"):
                 doc["file_url"] = ""
                 doc["original_filename"] = ""
+                doc["video_renditions"] = []
+                doc["video_error"] = ""
+    if not can_manage:
+        # Members only see Premium videos that are ready to play.
+        docs = [
+            doc for doc in docs
+            if not doc.get("is_video") or doc.get("video_status", "ready") in {"", "ready"}
+        ]
     return docs
 
 
@@ -2335,8 +2396,12 @@ async def create_asset(payload: AssetCreate, request: Request):
     data = normalize_premium_video_payload(normalize_asset_video_payload(payload.model_dump()))
     if user_is_temp_mod(user) and data.get("category") == "Premium":
         raise HTTPException(status_code=403, detail="Temporary moderators cannot publish Premium assets")
+    if data.get("is_video"):
+        data.update(fresh_video_state(data))
     asset = Asset(**data)
     await db.assets.insert_one(asset.model_dump())
+    if asset.is_video:
+        schedule_video_job(asset.id)
     return asset
 
 
@@ -2365,11 +2430,26 @@ async def update_asset(
         updates["updated_at"] = ""
 
     # Re-check the watch-only flag against the merged asset whenever it could change.
+    reschedule_video = False
     if {"is_video", "category", "file_url", "external_url"} & set(updates):
         merged = normalize_premium_video_payload({**existing, **updates, "category": next_category})
         updates["is_video"] = merged["is_video"]
+        if merged["is_video"] and merged.get("video_source") == "drive" and merged.get("external_url", "") != (existing.get("external_url") or ""):
+            # A new Drive link means a new import; drop the copy of the old one.
+            merged["file_url"] = ""
+            merged["original_filename"] = ""
         if merged["is_video"]:
-            updates["external_url"] = ""
+            for key in ("video_source", "file_url", "external_url", "original_filename"):
+                updates[key] = merged.get(key, "")
+            source_changed = (
+                not existing.get("is_video")
+                or merged.get("video_source") != existing.get("video_source")
+                or merged.get("file_url", "") != (existing.get("file_url") or "")
+                or merged.get("external_url", "") != (existing.get("external_url") or "")
+            )
+            if source_changed:
+                updates.update(fresh_video_state(merged))
+                reschedule_video = True
 
     update_markable = next_category in {"Overlays", "Sound FX"}
     if updates.get("is_updated") is True:
@@ -2384,6 +2464,8 @@ async def update_asset(
     res = await db.assets.update_one({"id": asset_id}, {"$set": updates})
     if res.matched_count == 0:
         raise HTTPException(404, "Asset not found")
+    if reschedule_video:
+        schedule_video_job(asset_id)
     doc = await db.assets.find_one({"id": asset_id}, {"_id": 0})
     return doc
 
@@ -2661,7 +2743,25 @@ async def create_premium_video_stream_token(asset_id: str, request: Request):
     if not asset or not is_premium_video(asset):
         raise HTTPException(404, "Video not found")
     await require_asset_access(request, asset)
+    watermark = user.get("email") or user.get("name") or user["id"][:8]
+    if asset.get("video_source") == "youtube":
+        # YouTube plays through its official embed; the ID is only handed to members.
+        return {
+            "kind": "youtube",
+            "youtube_id": youtube_video_id(asset.get("external_url", "")),
+            "watermark": watermark,
+            "qualities": [],
+        }
+    if asset.get("video_status") == "importing" or not asset.get("file_url"):
+        raise HTTPException(409, "This video is still being prepared. Check back in a few minutes.")
+    if asset.get("video_status") == "failed":
+        raise HTTPException(409, "This video couldn't be prepared. A moderator needs to fix it.")
     premium_video_ids(asset)
+    qualities = [{"height": 0, "label": f"{asset['video_height']}p" if asset.get("video_height") else "Original", "original": True}]
+    qualities += [
+        {"height": int(item["height"]), "label": f"{int(item['height'])}p", "original": False}
+        for item in sorted(asset.get("video_renditions") or [], key=lambda item: -int(item.get("height") or 0))
+    ]
     now_ts = int(time.time())
     expires_at = now_ts + VIDEO_STREAM_TOKEN_TTL_SECONDS
     token = jwt.encode(
@@ -2670,16 +2770,20 @@ async def create_premium_video_stream_token(asset_id: str, request: Request):
         algorithm="HS256",
     )
     return {
+        "kind": "file",
         "url": f"/api/assets/{asset_id}/stream?t={quote(token)}",
         "expires_at": expires_at,
         "expires_in_seconds": VIDEO_STREAM_TOKEN_TTL_SECONDS,
         # Shown over the picture so a screen recording can be traced back to the account.
-        "watermark": user.get("email") or user.get("name") or user["id"][:8],
+        "watermark": watermark,
+        "qualities": qualities,
+        "source_height": int(asset.get("video_height") or 0),
+        "renditions_status": asset.get("video_renditions_status") or "",
     }
 
 
 @api_router.get("/assets/{asset_id}/stream")
-async def stream_premium_video(asset_id: str, request: Request, t: str = ""):
+async def stream_premium_video(asset_id: str, request: Request, t: str = "", q: int = 0):
     try:
         claims = jwt.decode(t, JWT_SECRET, algorithms=["HS256"])
     except jwt.PyJWTError:
@@ -2694,9 +2798,15 @@ async def stream_premium_video(asset_id: str, request: Request, t: str = ""):
             raise HTTPException(status_code=402, detail="Premium subscription required")
         require_premium_terms(user)
     asset = await db.assets.find_one({"id": asset_id}, {"_id": 0})
-    if not asset or not is_premium_video(asset):
+    if not asset or not is_premium_video(asset) or not asset.get("file_url"):
         raise HTTPException(404, "Video not found")
-    filename = premium_video_ids(asset)
+    if q:
+        rendition = next((item for item in asset.get("video_renditions") or [] if int(item.get("height") or 0) == q), None)
+        if not rendition:
+            raise HTTPException(404, "That quality isn't available")
+        filename = premium_video_ids({"file_url": rendition.get("file_url")})
+    else:
+        filename = premium_video_ids(asset)
 
     # Players always ask for byte ranges; a plain whole-file GET is a download attempt.
     range_header = request.headers.get("range") or ""
@@ -2732,7 +2842,6 @@ async def stream_premium_video(asset_id: str, request: Request, t: str = ""):
         "Content-Disposition": "inline",
         "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
-        "Cross-Origin-Resource-Policy": "same-site",
     }
 
     if USE_OBJECT_STORAGE:
@@ -2767,6 +2876,287 @@ async def stream_premium_video(asset_id: str, request: Request, t: str = ""):
                 yield data
 
     return StreamingResponse(iter_file(), status_code=206, headers=headers, media_type=media_type)
+
+
+# Premium video processing (Drive import + quality copies) ----------------
+class VideoImportError(Exception):
+    pass
+
+
+_video_jobs_running: set = set()
+_video_job_slot = asyncio.Semaphore(1)  # one conversion at a time keeps the API responsive
+
+
+def find_ffmpeg() -> str:
+    explicit = os.environ.get("FFMPEG_PATH", "")
+    if explicit and Path(explicit).exists():
+        return explicit
+    found = shutil.which("ffmpeg")
+    if found:
+        return found
+    try:
+        import imageio_ffmpeg  # bundled static ffmpeg (requirements.txt)
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        return ""
+
+
+def fresh_video_state(data: dict) -> dict:
+    source = data.get("video_source")
+    return {
+        "video_rev": uuid.uuid4().hex,
+        "video_status": "importing" if source == "drive" and not data.get("file_url") else "ready",
+        "video_error": "",
+        "video_height": 0,
+        "video_renditions": [],
+        "video_renditions_status": "" if source == "youtube" else "pending",
+    }
+
+
+def schedule_video_job(asset_id: str) -> None:
+    if asset_id in _video_jobs_running:
+        # The running job notices the new revision and stops; queue another pass after it.
+        asyncio.get_running_loop().call_later(5, schedule_video_job, asset_id)
+        return
+    _video_jobs_running.add(asset_id)
+
+    async def runner():
+        try:
+            async with _video_job_slot:
+                await process_premium_video(asset_id)
+        except Exception:
+            logging.exception("Premium video processing failed for %s", asset_id)
+            await db.assets.update_one(
+                {"id": asset_id},
+                {"$set": {"video_renditions_status": "failed", "video_error": "Processing stopped unexpectedly"}},
+            )
+        finally:
+            _video_jobs_running.discard(asset_id)
+
+    asyncio.get_running_loop().create_task(runner())
+
+
+def drive_filename(response) -> str:
+    disposition = response.headers.get("content-disposition", "")
+    match = re.search(r"filename\*=UTF-8''([^;]+)", disposition) or re.search(r'filename="?([^";]+)"?', disposition)
+    if not match:
+        return ""
+    from urllib.parse import unquote
+    return Path(unquote(match.group(1))).name
+
+
+def download_drive_file(file_id: str, workdir: Path) -> tuple:
+    """Copies a Drive file shared as "Anyone with the link" into a temp file."""
+    session = requests.Session()
+    name = ""
+    if GOOGLE_DRIVE_API_KEY:
+        meta = session.get(
+            f"https://www.googleapis.com/drive/v3/files/{file_id}",
+            params={"fields": "name,mimeType,size", "key": GOOGLE_DRIVE_API_KEY, "supportsAllDrives": "true"},
+            timeout=30,
+        )
+        if meta.status_code in (403, 404):
+            raise VideoImportError("Google Drive couldn't open that file. Share it as \"Anyone with the link\".")
+        meta.raise_for_status()
+        name = meta.json().get("name", "")
+        url = f"https://www.googleapis.com/drive/v3/files/{file_id}"
+        params = {"alt": "media", "key": GOOGLE_DRIVE_API_KEY, "supportsAllDrives": "true"}
+    else:
+        url = "https://drive.usercontent.google.com/download"
+        params = {"id": file_id, "export": "download", "confirm": "t"}
+
+    for attempt in range(2):
+        response = session.get(url, params=params, stream=True, timeout=(20, 180))
+        try:
+            if response.status_code in (401, 403, 404):
+                raise VideoImportError("Google Drive couldn't open that file. Share it as \"Anyone with the link\".")
+            response.raise_for_status()
+            content_type = response.headers.get("content-type", "")
+            if content_type.startswith("text/html"):
+                page = response.text
+                # Large files show a "can't scan for viruses" page; its form carries the real download.
+                fields = dict(re.findall(r'name="(id|export|confirm|uuid|at)" value="([^"]*)"', page))
+                if attempt == 0 and fields.get("id"):
+                    params = fields
+                    continue
+                raise VideoImportError("Google Drive didn't hand over the file. Check it's shared as \"Anyone with the link\" and isn't over its download limit.")
+            name = drive_filename(response) or name or f"{file_id}.mp4"
+            target = workdir / f"source{Path(name).suffix.lower() or '.mp4'}"
+            size = 0
+            with open(target, "wb") as out:
+                for chunk in response.iter_content(1024 * 1024):
+                    size += len(chunk)
+                    if size > MAX_VIDEO_UPLOAD_BYTES:
+                        raise VideoImportError(f"That video is over the {MAX_VIDEO_UPLOAD_BYTES // (1024 * 1024)}MB limit.")
+                    out.write(chunk)
+            if size == 0:
+                raise VideoImportError("Google Drive sent an empty file.")
+            return target, name, content_type
+        finally:
+            response.close()
+    raise VideoImportError("Google Drive didn't hand over the file.")
+
+
+async def store_local_file(path: Path, key: str, content_type: str) -> None:
+    if USE_OBJECT_STORAGE:
+        await asyncio.to_thread(s3.upload_file, str(path), S3_BUCKET, key, ExtraArgs={"ContentType": content_type})
+    else:
+        await asyncio.to_thread(shutil.copyfile, path, UPLOAD_DIR / key)
+
+
+async def fetch_stored_file(filename: str, workdir: Path) -> Path:
+    if USE_OBJECT_STORAGE:
+        target = workdir / filename
+        await asyncio.to_thread(s3.download_file, S3_BUCKET, filename, str(target))
+        return target
+    target = UPLOAD_DIR / filename
+    if not target.exists():
+        raise VideoImportError("The uploaded video file is missing.")
+    return target
+
+
+def run_ffmpeg(args: list, timeout: int = 4 * 3600) -> subprocess.CompletedProcess:
+    command = list(args)
+    if os.name != "nt" and shutil.which("nice"):
+        command = ["nice", "-n", "19", *command]  # conversions never slow down the site
+    return subprocess.run(command, capture_output=True, text=True, errors="replace", timeout=timeout)
+
+
+def probe_video_size(ffmpeg: str, path: Path) -> tuple:
+    result = run_ffmpeg([ffmpeg, "-hide_banner", "-nostdin", "-i", str(path)], timeout=120)
+    match = re.search(r"Stream #\S+.*?Video:.*?\b(\d{2,5})x(\d{2,5})\b", result.stderr)
+    if not match:
+        raise VideoImportError("That file doesn't contain a video stream ffmpeg can read.")
+    return int(match.group(1)), int(match.group(2))
+
+
+async def process_premium_video(asset_id: str) -> None:
+    asset = await db.assets.find_one({"id": asset_id}, {"_id": 0})
+    if not asset or not is_premium_video(asset):
+        return
+    rev = asset.get("video_rev") or ""
+    source = asset.get("video_source") or "upload"
+
+    async def save(fields: dict) -> bool:
+        # Only write if the asset hasn't been edited since this job started.
+        res = await db.assets.update_one({"id": asset_id, "video_rev": rev}, {"$set": fields})
+        return res.matched_count == 1
+
+    workdir = Path(tempfile.mkdtemp(prefix="ea-video-"))
+    try:
+        if source == "youtube":
+            if not asset.get("thumbnail_url"):
+                video_id = youtube_video_id(asset.get("external_url", ""))
+                try:
+                    thumb = await asyncio.to_thread(
+                        requests.get, f"https://img.youtube.com/vi/{video_id}/hqdefault.jpg", timeout=20
+                    )
+                    if thumb.ok and thumb.headers.get("content-type", "").startswith("image/"):
+                        key = f"{uuid.uuid4().hex}.jpg"
+                        local = workdir / key
+                        local.write_bytes(thumb.content)
+                        await store_local_file(local, key, "image/jpeg")
+                        await save({"thumbnail_url": f"/api/uploads/{key}"})
+                except Exception:
+                    logging.warning("Could not fetch YouTube thumbnail for %s", asset_id)
+            return
+
+        file_url = asset.get("file_url") or ""
+        if source == "drive" and not file_url:
+            try:
+                local, name, content_type = await asyncio.to_thread(
+                    download_drive_file, drive_file_id(asset.get("external_url", "")), workdir
+                )
+            except VideoImportError as exc:
+                await save({"video_status": "failed", "video_error": str(exc)})
+                return
+            except requests.RequestException:
+                await save({"video_status": "failed", "video_error": "Couldn't reach Google Drive. Edit and save the asset to try again."})
+                return
+            ext = local.suffix.lower()
+            if ext not in VIDEO_EXTENSIONS:
+                await save({"video_status": "failed", "video_error": "That Drive file isn't an MP4, WebM, MOV or M4V video."})
+                return
+            key = f"{uuid.uuid4().hex}{ext}"
+            await store_local_file(local, key, content_type if content_type.startswith("video/") else (mimetypes.guess_type(name)[0] or "video/mp4"))
+            file_url = f"/api/uploads/{key}"
+            if not await save({"file_url": file_url, "original_filename": name, "video_status": "ready", "video_error": ""}):
+                return
+            source_path = local
+        else:
+            filename = premium_video_ids({"file_url": file_url})
+            try:
+                source_path = await fetch_stored_file(filename, workdir)
+            except VideoImportError as exc:
+                await save({"video_status": "failed", "video_error": str(exc)})
+                return
+
+        ffmpeg = find_ffmpeg()
+        if not ffmpeg or not VIDEO_TRANSCODE_ENABLED:
+            await save({"video_renditions_status": "unavailable"})
+            return
+        try:
+            width, height = await asyncio.to_thread(probe_video_size, ffmpeg, source_path)
+        except VideoImportError as exc:
+            await save({"video_renditions_status": "failed", "video_error": str(exc)})
+            return
+        short_side = min(width, height)
+        fields = {"video_height": short_side}
+        if not asset.get("thumbnail_url"):
+            key = f"{uuid.uuid4().hex}.jpg"
+            frame = workdir / key
+            result = await asyncio.to_thread(run_ffmpeg, [
+                ffmpeg, "-hide_banner", "-nostdin", "-y", "-ss", "2", "-i", str(source_path),
+                "-frames:v", "1", "-vf", "scale='min(1280,iw)':-2", "-q:v", "3", str(frame),
+            ], 300)
+            if result.returncode == 0 and frame.exists():
+                await store_local_file(frame, key, "image/jpeg")
+                fields["thumbnail_url"] = f"/api/uploads/{key}"
+        targets = sorted(h for h in VIDEO_RENDITION_HEIGHTS if h < short_side)
+        fields["video_renditions_status"] = "processing" if targets else "done"
+        if not await save(fields) or not targets:
+            return
+
+        base = Path(premium_video_ids({"file_url": file_url})).stem
+        renditions = []
+        for target in targets:  # smallest first, so a light option is ready soonest
+            key = f"{base}_{target}p.mp4"
+            out = workdir / key
+            result = await asyncio.to_thread(run_ffmpeg, [
+                ffmpeg, "-hide_banner", "-nostdin", "-y", "-i", str(source_path),
+                "-map", "0:v:0", "-map", "0:a:0?",
+                # Scale the short side, so portrait videos get the same treatment.
+                "-vf", f"scale='if(gt(iw,ih),-2,{target})':'if(gt(iw,ih),{target},-2)'",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
+                "-threads", "2", "-c:a", "aac", "-b:a", "128k", "-ac", "2",
+                "-movflags", "+faststart", str(out),
+            ])
+            if result.returncode != 0 or not out.exists():
+                logging.error("ffmpeg failed for %s at %sp: %s", asset_id, target, result.stderr[-800:])
+                await save({"video_renditions_status": "failed", "video_error": f"Couldn't make the {target}p copy."})
+                return
+            await store_local_file(out, key, "video/mp4")
+            out.unlink(missing_ok=True)
+            renditions.append({"height": target, "file_url": f"/api/uploads/{key}"})
+            if not await save({"video_renditions": sorted(renditions, key=lambda item: -item["height"])}):
+                return
+        await save({"video_renditions_status": "done"})
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+
+
+@app.on_event("startup")
+async def resume_premium_video_jobs():
+    # Picks up imports and conversions that a restart or deploy interrupted.
+    pending = await db.assets.find(
+        {"is_video": True, "$or": [
+            {"video_status": "importing"},
+            {"video_renditions_status": {"$in": ["pending", "processing"]}},
+        ]},
+        {"_id": 0, "id": 1},
+    ).to_list(200)
+    for doc in pending:
+        schedule_video_job(doc["id"])
 
 
 # Packs -----------------------------------------------------------------
