@@ -1349,5 +1349,20 @@ body { overflow-x: clip; }
 }
 
 /* Premium video player: white volume slider on the dark video frame. */
-.premium-player-volume { accent-color: #fff; height: 4px; cursor: pointer; }
+.premium-player-volume {
+  -webkit-appearance: none; appearance: none; height: 4px; border-radius: 999px; cursor: pointer;
+  background: linear-gradient(to right, #fff var(--vol, 100%), rgb(255 255 255 / 0.22) var(--vol, 100%));
+}
+.premium-player-volume::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 6px rgb(0 0 0 / 0.45);
+}
+.premium-player-volume::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: #fff; }
+/* Liquid-glass button groups in the video controls. */
+.player-glass {
+  background: rgb(255 255 255 / 0.08);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 0 0 1px rgb(255 255 255 / 0.08), 0 8px 24px rgb(0 0 0 / 0.25);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5);
+  backdrop-filter: blur(20px) saturate(1.5);
+}
 .premium-player:fullscreen { border-radius: 0; }

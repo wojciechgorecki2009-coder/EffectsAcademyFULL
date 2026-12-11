@@ -13,8 +13,6 @@ import {
   Lock,
   LogOut,
   Search,
-  ShieldCheck,
-  Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
 import { PageIntro } from "@/components/Library";
@@ -38,13 +36,6 @@ import {
   saveFile,
   saveToken,
 } from "@/lib/sketchfab";
-
-const FEATURES = [
-  { icon: Box, label: "GLB · glTF · USDZ" },
-  { icon: ShieldCheck, label: "Official Sketchfab downloads" },
-  { icon: Sparkles, label: "Textures included" },
-  { icon: Check, label: "Free for everyone" },
-];
 
 // Download links from Sketchfab last 5 minutes; older ones are fetched again.
 const LINK_LIFETIME_MS = 4 * 60 * 1000;
@@ -317,14 +308,6 @@ export default function SketchfabPage() {
         Paste a Sketchfab link and download the model as GLB, glTF or USDZ, textures included, ready for After Effects,
         Blender or Cinema 4D. Works with every model its creator has made downloadable.
       </PageIntro>
-
-      <Reveal className="mt-7 flex flex-wrap gap-2" delay={0.35}>
-        {FEATURES.map(({ icon: Icon, label }) => (
-          <span key={label} className="inline-flex items-center gap-1.5 rounded-full bg-[var(--fill)] px-3 py-1.5 text-[12.5px] font-medium text-ink-2">
-            <Icon className="h-3.5 w-3.5 text-tint" /> {label}
-          </span>
-        ))}
-      </Reveal>
 
       <Reveal className="mt-10" delay={0.1}>
         <form

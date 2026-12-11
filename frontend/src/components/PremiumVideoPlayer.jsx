@@ -480,11 +480,27 @@ function FilePlayer({ asset, pass, requestPass, poster, onView }) {
             exit={{ opacity: 0, scale: 1.1 }}
             transition={{ duration: 0.3, ease: EASE_OUT }}
             onClick={toggle}
-            className="absolute left-1/2 top-1/2 z-[4] flex h-[72px] w-[72px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-white/15 text-white shadow-[0_12px_40px_rgba(0,0,0,0.45)] backdrop-blur-xl transition-transform hover:scale-105"
+            className="absolute left-1/2 top-1/2 z-[4] flex h-[84px] w-[84px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white/[0.18] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_20px_60px_rgba(0,0,0,0.5)] ring-1 ring-white/30 backdrop-blur-2xl backdrop-saturate-150 transition-transform duration-200 hover:scale-[1.06] active:scale-95"
             aria-label="Play"
           >
-            <Play className="ml-1 h-8 w-8 fill-current" />
+            <Play className="ml-1 h-9 w-9 fill-current drop-shadow" />
           </motion.button>
+        ) : null}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {fullscreen && showChrome ? (
+          <motion.div
+            key="fs-title"
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.28, ease: EASE_OUT }}
+            className="pointer-events-none absolute inset-x-0 top-0 z-[6] bg-gradient-to-b from-black/70 to-transparent px-6 pb-16 pt-5"
+          >
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/55">Premium</p>
+            <p className="mt-0.5 font-display text-[22px] font-semibold tracking-[-0.02em] text-white">{asset.title}</p>
+          </motion.div>
         ) : null}
       </AnimatePresence>
 
@@ -498,7 +514,7 @@ function FilePlayer({ asset, pass, requestPass, poster, onView }) {
         initial={false}
         animate={{ opacity: showChrome ? 1 : 0, y: showChrome ? 0 : 10 }}
         transition={{ duration: 0.28, ease: EASE_OUT }}
-        className={`absolute inset-x-0 bottom-0 z-[6] bg-gradient-to-t from-black/75 via-black/30 to-transparent px-3 pb-3 pt-14 sm:px-4 ${showChrome ? "" : "pointer-events-none"}`}
+        className={`absolute inset-x-0 bottom-0 z-[6] bg-gradient-to-t from-black/85 via-black/40 to-transparent px-3 pb-3 pt-20 sm:px-5 sm:pb-4 ${showChrome ? "" : "pointer-events-none"}`}
       >
         <ControlBar
           playing={playing}
@@ -663,7 +679,7 @@ function YouTubeFramePlayer({ asset, videoId, onView }) {
   return (
     <div
       ref={wrapRef}
-      className={`premium-player flex w-full select-none flex-col overflow-hidden bg-black outline-none ${fullscreen ? "h-full" : "rounded-2xl shadow-[var(--shadow-card)]"}`}
+      className={`premium-player flex w-full select-none flex-col overflow-hidden bg-[#0b0b0f] outline-none ${fullscreen ? "h-full" : "rounded-[22px] shadow-[var(--shadow-card)] ring-1 ring-white/10"}`}
       tabIndex={0}
       onKeyDown={(event) => handlePlayerKeys(event, {
         toggle,
@@ -689,7 +705,7 @@ function YouTubeFramePlayer({ asset, videoId, onView }) {
         ) : null}
       </div>
       {/* Controls sit under the video: YouTube doesn't allow anything on top of its player. */}
-      <div className="border-t border-white/10 bg-[#0c0c10] px-3 pb-2.5 pt-1.5 sm:px-4">
+      <div className="relative bg-gradient-to-b from-[#16161c] to-[#0b0b0f] px-3 pb-3.5 pt-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.07)] sm:px-5">
         <ControlBar
           playing={playing}
           current={current}
@@ -778,42 +794,63 @@ function ControlBar({
   const bufferedRatio = duration ? Math.min(1, buffered / duration) : 0;
   const VolumeIcon = muted || volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2;
 
+  const remaining = Math.max(0, duration - shown);
+
   return (
-    <div>
-      <div
-        ref={trackRef}
-        className="group/track relative flex h-5 cursor-pointer touch-none items-center"
-        onPointerDown={onDown}
-        onPointerMove={onMove}
-        onPointerUp={onUp}
-        onPointerLeave={() => setHover(null)}
-        role="slider"
-        aria-label="Seek"
-        aria-valuemin={0}
-        aria-valuemax={Math.round(duration)}
-        aria-valuenow={Math.round(shown)}
-        aria-valuetext={`${formatTime(shown)} of ${formatTime(duration)}`}
-      >
-        <div className="relative h-[4px] w-full overflow-hidden rounded-full bg-white/20 transition-[height] duration-150 group-hover/track:h-[6px]">
-          <div className="absolute inset-y-0 left-0 rounded-full bg-white/30" style={{ width: `${bufferedRatio * 100}%` }} />
-          <div className="absolute inset-y-0 left-0 rounded-full bg-white" style={{ width: `${progress * 100}%` }} />
-        </div>
-        <span
-          className={`pointer-events-none absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_2px_8px_rgba(0,0,0,0.5)] transition-transform duration-150 group-hover/track:scale-100 ${scrub !== null ? "scale-100" : "scale-0"}`}
-          style={{ left: `${progress * 100}%` }}
-        />
-        {hover !== null && duration ? (
+    <div className="flex flex-col gap-2.5">
+      <div className="flex items-center gap-3">
+        <span className="w-11 shrink-0 text-right text-[11.5px] font-semibold tabular-nums text-white/85">{formatTime(shown)}</span>
+        <div
+          ref={trackRef}
+          className="group/track relative flex h-6 flex-1 cursor-pointer touch-none items-center"
+          onPointerDown={onDown}
+          onPointerMove={onMove}
+          onPointerUp={onUp}
+          onPointerLeave={() => setHover(null)}
+          role="slider"
+          aria-label="Seek"
+          aria-valuemin={0}
+          aria-valuemax={Math.round(duration)}
+          aria-valuenow={Math.round(shown)}
+          aria-valuetext={`${formatTime(shown)} of ${formatTime(duration)}`}
+        >
+          <div className={`relative w-full overflow-hidden rounded-full bg-white/[0.14] transition-[height] duration-200 ease-out group-hover/track:h-[8px] ${scrub !== null ? "h-[8px]" : "h-[5px]"}`}>
+            <div className="absolute inset-y-0 left-0 rounded-full bg-white/[0.22] transition-[width] duration-300" style={{ width: `${bufferedRatio * 100}%` }} />
+            <div
+              className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-[rgb(var(--tint)/0.7)] to-[rgb(var(--tint))] shadow-[0_0_14px_rgb(var(--tint)/0.55)]"
+              style={{ width: `${progress * 100}%` }}
+            />
+          </div>
           <span
-            className="pointer-events-none absolute -top-8 -translate-x-1/2 rounded-md bg-black/70 px-2 py-1 font-mono text-[11px] text-white backdrop-blur"
-            style={{ left: `${Math.min(96, Math.max(4, hover * 100))}%` }}
-          >
-            {formatTime(hover * duration)}
-          </span>
-        ) : null}
+            className={`pointer-events-none absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_0_0_4px_rgb(var(--tint)/0.3),0_2px_8px_rgba(0,0,0,0.5)] transition-transform duration-200 ease-out group-hover/track:scale-100 ${scrub !== null ? "scale-100" : "scale-0"}`}
+            style={{ left: `${progress * 100}%` }}
+          />
+          <AnimatePresence>
+            {hover !== null && duration ? (
+              <motion.span
+                initial={{ opacity: 0, y: 4, scale: 0.92 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 4, scale: 0.92 }}
+                transition={{ duration: 0.16, ease: EASE_OUT }}
+                className="pointer-events-none absolute -top-9 -translate-x-1/2 rounded-full bg-white/[0.16] px-2.5 py-1 text-[11.5px] font-semibold tabular-nums text-white shadow-[0_8px_24px_rgba(0,0,0,0.35)] ring-1 ring-white/20 backdrop-blur-xl"
+                style={{ left: `${Math.min(96, Math.max(4, hover * 100))}%` }}
+              >
+                {formatTime(hover * duration)}
+              </motion.span>
+            ) : null}
+          </AnimatePresence>
+        </div>
+        <span className="w-11 shrink-0 text-[11.5px] font-semibold tabular-nums text-white/45">-{formatTime(remaining)}</span>
       </div>
 
-      <div className="mt-1.5 flex items-center gap-1 text-white sm:gap-2">
-        <PlayerButton label={playing ? "Pause (K)" : "Play (K)"} onClick={onToggle}>
+      <div className="flex items-center gap-2 text-white">
+        <button
+          type="button"
+          onClick={onToggle}
+          title={playing ? "Pause (K)" : "Play (K)"}
+          aria-label={playing ? "Pause" : "Play"}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-black shadow-[0_6px_20px_rgba(0,0,0,0.35)] transition-transform duration-150 hover:scale-105 active:scale-95"
+        >
           {waiting ? (
             <Loader2 className="h-5 w-5 animate-spin" />
           ) : playing ? (
@@ -821,38 +858,37 @@ function ControlBar({
           ) : (
             <Play className="ml-0.5 h-5 w-5 fill-current" />
           )}
-        </PlayerButton>
-        <PlayerButton label="Back 10 seconds (J)" onClick={() => onSeekBy(-10)} className="max-sm:hidden">
-          <RotateCcw className="h-[18px] w-[18px]" />
-        </PlayerButton>
-        <PlayerButton label="Forward 10 seconds (L)" onClick={() => onSeekBy(10)} className="max-sm:hidden">
-          <RotateCw className="h-[18px] w-[18px]" />
-        </PlayerButton>
+        </button>
 
-        <div className="group/vol flex items-center">
-          <PlayerButton label={muted ? "Unmute (M)" : "Mute (M)"} onClick={onMute}>
-            <VolumeIcon className="h-5 w-5" />
+        <div className="player-glass flex items-center rounded-full p-0.5">
+          <PlayerButton label="Back 10 seconds (J)" onClick={() => onSeekBy(-10)} className="max-sm:hidden">
+            <RotateCcw className="h-[17px] w-[17px]" />
           </PlayerButton>
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.02}
-            value={muted ? 0 : volume}
-            onChange={(event) => onVolume(Number(event.target.value))}
-            className="premium-player-volume w-0 opacity-0 transition-all duration-200 focus-visible:ml-1 focus-visible:w-20 focus-visible:opacity-100 group-hover/vol:ml-1 group-hover/vol:w-20 group-hover/vol:opacity-100 max-sm:hidden"
-            aria-label="Volume"
-          />
+          <PlayerButton label="Forward 10 seconds (L)" onClick={() => onSeekBy(10)} className="max-sm:hidden">
+            <RotateCw className="h-[17px] w-[17px]" />
+          </PlayerButton>
+          <div className="group/vol flex items-center">
+            <PlayerButton label={muted ? "Unmute (M)" : "Mute (M)"} onClick={onMute}>
+              <VolumeIcon className="h-[18px] w-[18px]" />
+            </PlayerButton>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.02}
+              value={muted ? 0 : volume}
+              onChange={(event) => onVolume(Number(event.target.value))}
+              style={{ "--vol": `${(muted ? 0 : volume) * 100}%` }}
+              className="premium-player-volume w-0 opacity-0 transition-all duration-300 ease-out focus-visible:mr-3 focus-visible:w-20 focus-visible:opacity-100 group-hover/vol:mr-3 group-hover/vol:w-20 group-hover/vol:opacity-100 max-sm:hidden"
+              aria-label="Volume"
+            />
+          </div>
         </div>
 
-        <span className="ml-1 font-mono text-[12px] tabular-nums text-white/85">
-          {formatTime(shown)} <span className="text-white/45">/ {formatTime(duration)}</span>
-        </span>
-
-        <div className="ml-auto flex items-center gap-1 sm:gap-2">
+        <div className="player-glass ml-auto flex items-center rounded-full p-0.5">
           <QualityMenu quality={quality} open={menuOpen} setOpen={setMenuOpen} />
           <PlayerButton label={fullscreen ? "Exit full screen (F)" : "Full screen (F)"} onClick={onFullscreen}>
-            {fullscreen ? <Minimize className="h-[18px] w-[18px]" /> : <Maximize className="h-[18px] w-[18px]" />}
+            {fullscreen ? <Minimize className="h-[17px] w-[17px]" /> : <Maximize className="h-[17px] w-[17px]" />}
           </PlayerButton>
         </div>
       </div>
@@ -864,7 +900,7 @@ function QualityMenu({ quality, open, setOpen }) {
   if (quality.fixed) {
     return (
       <span
-        className="flex h-9 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-semibold text-white/60"
+        className="flex h-9 items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold text-white/55"
         title={quality.note}
         data-testid="premium-player-quality"
       >
@@ -903,7 +939,7 @@ function QualityPopover({ quality, open, setOpen }) {
       <button
         type="button"
         onClick={() => setOpen(!open)}
-        className={`flex h-9 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-semibold text-white/90 transition-[background-color,transform] duration-150 hover:bg-white/15 hover:text-white active:scale-95 ${open ? "bg-white/15" : ""}`}
+        className={`flex h-9 items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold text-white/90 transition-[background-color,transform] duration-150 hover:bg-white/[0.14] hover:text-white active:scale-95 ${open ? "bg-white/[0.16]" : ""}`}
         aria-haspopup="menu"
         aria-expanded={open}
         title="Quality"
@@ -924,7 +960,7 @@ function QualityPopover({ quality, open, setOpen }) {
             exit={{ opacity: 0, y: 6, scale: 0.97 }}
             transition={SPRING_SNAPPY}
             style={{ transformOrigin: "bottom right" }}
-            className="absolute bottom-full right-0 z-10 mb-2 w-56 overflow-hidden rounded-2xl border border-white/15 bg-[#16161c]/90 p-1.5 text-white shadow-[0_18px_50px_rgba(0,0,0,0.55)] backdrop-blur-2xl"
+            className="absolute bottom-full right-0 z-10 mb-3 w-56 overflow-hidden rounded-[18px] border border-white/15 bg-[#17171d]/80 p-1.5 text-white shadow-[0_24px_60px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-2xl backdrop-saturate-150"
           >
             <p className="px-2.5 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-white/45">Quality</p>
             {quality.options.map((option) => {
@@ -939,9 +975,9 @@ function QualityPopover({ quality, open, setOpen }) {
                     quality.onSelect(option.key);
                     setOpen(false);
                   }}
-                  className={`flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-[13.5px] transition-colors hover:bg-white/10 ${selected ? "font-semibold" : "text-white/85"}`}
+                  className={`flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-[13.5px] transition-colors hover:bg-white/10 ${selected ? "bg-white/[0.08] font-semibold" : "text-white/85"}`}
                 >
-                  <span className="flex h-4 w-4 items-center justify-center">{selected ? <Check className="h-4 w-4" /> : null}</span>
+                  <span className="flex h-4 w-4 items-center justify-center text-[rgb(var(--tint))]">{selected ? <Check className="h-4 w-4" /> : null}</span>
                   <span className="flex-1">{option.label}</span>
                   {option.sub ? <span className="text-[11.5px] text-white/45">{option.sub}</span> : null}
                 </button>
@@ -964,7 +1000,7 @@ function PlayerButton({ label, onClick, children, className = "" }) {
       onClick={onClick}
       title={label}
       aria-label={label}
-      className={`flex h-9 w-9 items-center justify-center rounded-full text-white/90 transition-[background-color,transform] duration-150 hover:bg-white/15 hover:text-white active:scale-90 ${className}`}
+      className={`flex h-9 w-9 items-center justify-center rounded-full text-white/85 transition-[background-color,color,transform] duration-150 hover:bg-white/[0.14] hover:text-white active:scale-90 ${className}`}
     >
       {children}
     </button>

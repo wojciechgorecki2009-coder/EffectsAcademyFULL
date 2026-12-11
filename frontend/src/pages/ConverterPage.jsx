@@ -3,7 +3,6 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   ArrowRight,
   Check,
-  Cpu,
   Download,
   FileVideo,
   Gauge,
@@ -11,7 +10,6 @@ import {
   Loader2,
   RefreshCcw,
   Share,
-  ShieldCheck,
   Sparkles,
   UploadCloud,
   X,
@@ -58,13 +56,6 @@ const GIF_WIDTHS = [
   { value: 720, label: "720" },
   { value: 480, label: "480" },
   { value: 320, label: "320" },
-];
-
-const FEATURES = [
-  { icon: Cpu, label: "Runs on your device" },
-  { icon: ShieldCheck, label: "Nothing is uploaded" },
-  { icon: Sparkles, label: "Lossless when possible" },
-  { icon: Check, label: "Free for everyone" },
 ];
 
 // Results left in the site's storage by an earlier visit are cleared once per page load.
@@ -337,14 +328,6 @@ export default function ConverterPage() {
         Free video convertor for MP4, GIF, MOV and MKV&apos;s at lossless quality. Don&apos;t have to worry about Adobe
         programs rejecting your file type anymore. Model runs locally on your device, with no queue.
       </PageIntro>
-
-      <Reveal className="mt-7 flex flex-wrap gap-2" delay={0.35}>
-        {FEATURES.map(({ icon: Icon, label }) => (
-          <span key={label} className="inline-flex items-center gap-1.5 rounded-full bg-[var(--fill)] px-3 py-1.5 text-[12.5px] font-medium text-ink-2">
-            <Icon className="h-3.5 w-3.5 text-tint" /> {label}
-          </span>
-        ))}
-      </Reveal>
 
       <div className="mt-12 grid items-start gap-5 lg:grid-cols-[1.12fr_0.88fr]">
         {/* Source */}

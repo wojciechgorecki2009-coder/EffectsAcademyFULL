@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { motion, useReducedMotion, useScroll, useSpring, useTransform } from "framer-motion";
-import { Search, Sparkles, X } from "lucide-react";
+import { Search, X } from "lucide-react";
 import LiquidGlass from "@/components/LiquidGlass";
 import { CountUp, EASE_OUT, FadeText, KineticText } from "@/lib/motion";
 import { LITE } from "@/lib/device";
@@ -80,20 +80,6 @@ export default function Hero({ query, setQuery, totalAssets }) {
         className="flex w-full flex-col items-center"
         style={staticHero ? undefined : { y: contentY, scale: contentScale, opacity: contentOpacity }}
       >
-        <motion.div {...fade(0.05)}>
-          <LiquidGlass
-            className="mb-8 inline-flex items-center gap-2 rounded-full px-4 py-2 text-[13px] font-medium text-ink"
-            refract={false}
-            data-testid="hero-badge"
-          >
-            <Sparkles className="h-3.5 w-3.5 text-tint" />
-            {/* The pill itself fades in; its label is typed with the mono font */}
-            <FadeText as="span" y={0} blur={0} duration={0.01} delay={0.05}>
-              Free assets for video editors
-            </FadeText>
-          </LiquidGlass>
-        </motion.div>
-
         <h1 className="display-xl max-w-[14ch] text-ink" data-testid="hero-title">
           <KineticText text="Level up your edits." delay={0.15} stagger={0.085} highlight={{ "edits.": "text-shimmer" }} />
         </h1>

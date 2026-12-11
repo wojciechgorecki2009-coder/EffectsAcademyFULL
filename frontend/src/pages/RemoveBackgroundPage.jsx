@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion, useTransform } from "framer-motion";
-import { Check, Cpu, Download, ImagePlus, Layers, Loader2, Maximize2, RefreshCcw, ShieldCheck, Sparkles, Wand2 } from "lucide-react";
+import { Check, Download, ImagePlus, Layers, Loader2, RefreshCcw, Sparkles, Wand2 } from "lucide-react";
 import { toast } from "sonner";
 import { PageIntro } from "@/components/Library";
 import { EASE_OUT, Reveal, SPRING } from "@/lib/motion";
@@ -16,13 +16,6 @@ import {
   readImageInfo,
   removeBackground,
 } from "@/lib/backgroundRemoval";
-
-const FEATURES = [
-  { icon: Cpu, label: "Runs on your device" },
-  { icon: ShieldCheck, label: "Nothing is uploaded" },
-  { icon: Maximize2, label: "Full original resolution" },
-  { icon: Check, label: "Free for everyone" },
-];
 
 const STAGES = {
   model: "Loading the AI model",
@@ -215,14 +208,6 @@ export default function RemoveBackgroundPage() {
         Drop in a photo and get a clean cut-out at exactly the same resolution, saved as a lossless PNG.
         The AI runs on your own device, so your images never leave it.
       </PageIntro>
-
-      <Reveal className="mt-7 flex flex-wrap gap-2" delay={0.35}>
-        {FEATURES.map(({ icon: Icon, label }) => (
-          <span key={label} className="inline-flex items-center gap-1.5 rounded-full bg-[var(--fill)] px-3 py-1.5 text-[12.5px] font-medium text-ink-2">
-            <Icon className="h-3.5 w-3.5 text-tint" /> {label}
-          </span>
-        ))}
-      </Reveal>
 
       <div className="mt-12 grid items-start gap-5 lg:grid-cols-[1.35fr_0.65fr]">
         <Reveal className="surface rounded-[28px] p-2.5">

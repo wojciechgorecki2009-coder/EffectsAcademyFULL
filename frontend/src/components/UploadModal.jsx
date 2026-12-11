@@ -747,11 +747,11 @@ export default function UploadModal({ open, onOpenChange, editing, onSaved }) {
                     className="bg-[var(--fill)] border-[var(--line)] mt-1"
                     data-testid="upload-video-link"
                   />
-                  <p className="mt-1.5 text-xs leading-relaxed text-ink-3">
+                  <p className={`mt-1.5 text-xs leading-relaxed ${isYouTubeUrl(form.external_url) ? "rounded-lg border border-amber-300/25 bg-amber-300/[0.07] px-2.5 py-2 text-amber-100/90" : "text-ink-3"}`}>
                     {isDriveUrl(form.external_url)
                       ? "Drive: share the file as \"Anyone with the link\". It's copied into Effects Academy's storage after you publish, so members never see the Drive link. Lower qualities are made automatically."
                       : isYouTubeUrl(form.external_url)
-                        ? "YouTube: plays through YouTube's embed with the site's controls underneath. Use an unlisted video. YouTube picks the quality itself, and no watermark can be shown."
+                        ? "Not leak-proof: YouTube videos play through YouTube's own embed, which shows YouTube's title and logo, and anyone can find the YouTube link in the page. For a video that must stay private, download it from YouTube Studio and upload the file, or use Google Drive."
                         : form.external_url.trim()
                           ? "That isn't a Google Drive file link or a YouTube link."
                           : "Drive videos are copied into the site's storage. YouTube videos play from YouTube."}
