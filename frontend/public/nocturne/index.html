@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#050507">
+<title>Nocturne</title>
+<link rel="icon" href="/nocturne/icon.png">
+<link rel="apple-touch-icon" href="/nocturne/apple-touch-icon.png">
+<link rel="stylesheet" href="/nocturne/site.css">
+</head>
+<body>
+<div class="grain"></div>
+<svg class="bg-traces" id="bgTraces" aria-hidden="true"></svg>
+
+<header class="nav">
+  <a class="brand" href="/nocturne/"><span class="logo" data-logo="26"></span><b>Nocturne</b></a>
+  <nav><a href="#devices" data-k="nav.devices"></a><a href="#features" data-k="nav.features"></a><a href="#access" data-k="nav.access"></a></nav>
+  <a class="pill" href="#access"><span class="led"></span><span data-k="nav.pill"></span></a>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="hero-l">
+      <div class="tag"><span class="tag-dot"><span class="led"></span></span><span data-k="hero.tag"></span></div>
+      <h1><span data-k="hero.title1"></span><span class="dim" data-k="hero.title2"></span></h1>
+    </div>
+    <div class="hero-r">
+      <div class="intro" data-k="hero.intro" data-long></div>
+      <div class="chips"><span class="chip" data-k="hero.chip1"></span><span class="chip" data-k="hero.chip2"></span><span class="chip" data-k="hero.chip3"></span></div>
+      <a class="owner-mini" href="#access" id="ownerMini"><span class="av-sm" id="ownerMiniAv"></span><span id="ownerMiniName"></span><span class="st-dot" id="ownerMiniDot"></span></a>
+    </div>
+  </section>
+
+  <section class="board-wrap" id="devices">
+    <div class="sec-head"><h2 data-k="board.title"></h2><p data-k="board.intro" data-long></p></div>
+    <div class="board" id="board">
+      <svg class="board-svg" id="boardSvg" aria-hidden="true"></svg>
+      <div class="chip-core" id="chipCore"><div class="chip-pins"></div><span class="logo" data-logo="64"></span><b data-k="board.chip"></b><i class="chip-id">NCT-01</i></div>
+      <div class="node" data-node="windows"><span class="nico" data-ico="pc"></span><div><b data-k="device.windows.name"></b><span data-k="device.windows.note"></span></div><i class="pad"></i></div>
+      <div class="node" data-node="android"><span class="nico" data-ico="phone"></span><div><b data-k="device.android.name"></b><span data-k="device.android.note"></span></div><i class="pad"></i></div>
+      <div class="node" data-node="iphone"><span class="nico" data-ico="iphone"></span><div><b data-k="device.iphone.name"></b><span data-k="device.iphone.note"></span></div><i class="pad"></i></div>
+      <div class="node" data-node="tv"><span class="nico" data-ico="tv"></span><div><b data-k="device.tv.name"></b><span data-k="device.tv.note"></span></div><i class="pad"></i></div>
+      <div class="node" data-node="discord"><span class="nico" data-ico="chat"></span><div><b data-k="device.discord.name"></b><span data-k="device.discord.note"></span></div><i class="pad"></i></div>
+      <div class="node" data-node="cloud"><span class="nico" data-ico="cloud"></span><div><b data-k="device.cloud.name"></b><span data-k="device.cloud.note"></span></div><i class="pad"></i></div>
+    </div>
+  </section>
+
+  <section id="features">
+    <div class="sec-head"><h2 data-k="features.title"></h2></div>
+    <div class="features" id="featureGrid"></div>
+  </section>
+
+  <section class="access" id="access">
+    <div class="access-card">
+      <div class="access-l">
+        <div class="lock"><span data-ico="lock"></span></div>
+        <h2 data-k="access.title"></h2>
+        <div class="access-text" data-k="access.text" data-long></div>
+        <a class="btn" id="discordBtn" target="_blank" rel="noopener"><span data-ico="chat"></span><span data-k="access.button"></span></a>
+      </div>
+      <div class="owner">
+        <div class="owner-label" data-k="owner.label"></div>
+        <div class="dcard" id="dcard">
+          <div class="dcard-banner"></div>
+          <div class="dcard-av"><img id="dcAv" alt=""><span class="st-dot big" id="dcDot"></span></div>
+          <div class="dcard-body">
+            <b id="dcName"></b><span id="dcUser"></span>
+            <div class="dcard-status" id="dcStatus"></div>
+            <div class="dcard-act" id="dcAct" hidden><span class="eq"><i></i><i></i><i></i></span><div><b id="dcActT"></b><span id="dcActS"></span></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <span class="logo" data-logo="20"></span><span data-k="footer.note"></span>
+  <a class="btn ghost" href="/nocturne/privacy/" data-k="footer.privacy"></a>
+</footer>
+
+<script src="/nocturne/site.js"></script>
+</body>
+</html>
