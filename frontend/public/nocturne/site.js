@@ -4,8 +4,11 @@
 // Your Discord user ID (numbers only) for the live status and profile link.
 // Discord: Settings > Advanced > Developer Mode on, then right-click your name > Copy User ID.
 // The status comes from Lanyard, so also join their server once: https://discord.gg/lanyard
-const DISCORD_ID = '';
+const DISCORD_ID = '869329103424192522';
 const DISCORD_NAME = 'mrbit_100';
+// Shown until Lanyard has your live data (and if it's ever unreachable).
+const DISCORD_DISPLAY = 'MrBit';
+const DISCORD_AVATAR = '2a5d7fb4ec53f0902e19f18fc8ed8ddb';
 
 (() => {
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -89,11 +92,11 @@ const DISCORD_NAME = 'mrbit_100';
   const STATUS = { online: 'Online', idle: 'Idle', dnd: 'Do not disturb', offline: 'Offline' };
   const id = String(DISCORD_ID).replace(/\D/g, '');
   $$('[data-dc-link]').forEach((a) => { a.href = id ? `https://discord.com/users/${id}` : 'https://discord.com/app'; });
-  const fallbackAvatar = `https://cdn.discordapp.com/embed/avatars/${id ? Number(BigInt(id) >> 22n) % 6 : 0}.png`;
+  const fallbackAvatar = id && DISCORD_AVATAR ? `https://cdn.discordapp.com/avatars/${id}/${DISCORD_AVATAR}.png?size=160` : `https://cdn.discordapp.com/embed/avatars/${id ? Number(BigInt(id) >> 22n) % 6 : 0}.png`;
   function show(d) {
     const status = d ? d.discord_status : null;
     const u = d && d.discord_user;
-    const name = (u && (u.global_name || u.display_name || u.username)) || DISCORD_NAME;
+    const name = (u && (u.global_name || u.display_name || u.username)) || DISCORD_DISPLAY || DISCORD_NAME;
     const av = u && u.avatar ? `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.${u.avatar.startsWith('a_') ? 'gif' : 'png'}?size=160` : fallbackAvatar;
     $$('[data-dc-avatar]').forEach((img) => { img.src = av; });
     $$('[data-dc-name]').forEach((e) => { e.textContent = name; });
