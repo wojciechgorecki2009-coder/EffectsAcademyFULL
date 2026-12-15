@@ -9,6 +9,11 @@ const DISCORD_NAME = 'mrbit_100';
 // Shown until Lanyard has your live data (and if it's ever unreachable).
 const DISCORD_DISPLAY = 'MrBit';
 const DISCORD_AVATAR = '2a5d7fb4ec53f0902e19f18fc8ed8ddb';
+const DISCORD_DECORATION = 'a_26bc424aca3f6400c09c4dfa9eff5686'; // avatar decoration (the frame around the picture)
+// Banner: without Nitro Discord shows a colour taken from your picture, which is what happens when these are empty.
+// Put a hex colour here (like '#1f6f9f') if you picked your own banner colour, or an image URL if you get a Nitro banner.
+const DISCORD_BANNER_COLOR = '';
+const DISCORD_BANNER_IMAGE = '';
 
 (() => {
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -93,12 +98,52 @@ const DISCORD_AVATAR = '2a5d7fb4ec53f0902e19f18fc8ed8ddb';
   const id = String(DISCORD_ID).replace(/\D/g, '');
   $$('[data-dc-link]').forEach((a) => { a.href = id ? `https://discord.com/users/${id}` : 'https://discord.com/app'; });
   const fallbackAvatar = id && DISCORD_AVATAR ? `https://cdn.discordapp.com/avatars/${id}/${DISCORD_AVATAR}.png?size=160` : `https://cdn.discordapp.com/embed/avatars/${id ? Number(BigInt(id) >> 22n) % 6 : 0}.png`;
+  // Discord's default banner: the main colour of the profile picture.
+  let bannerFrom = '';
+  function bannerColor(src) {
+    if (DISCORD_BANNER_IMAGE || DISCORD_BANNER_COLOR || !src || src === bannerFrom) return;
+    bannerFrom = src;
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const c = document.createElement('canvas'); c.width = c.height = 32;
+        const x = c.getContext('2d'); x.drawImage(img, 0, 0, 32, 32);
+        const px = x.getImageData(0, 0, 32, 32).data, buckets = new Map();
+        for (let i = 0; i < px.length; i += 4) {
+          if (px[i + 3] < 200) continue;
+          const k = ((px[i] >> 4) << 8) | ((px[i + 1] >> 4) << 4) | (px[i + 2] >> 4);
+          const b = buckets.get(k) || [0, 0, 0, 0];
+          b[0]++; b[1] += px[i]; b[2] += px[i + 1]; b[3] += px[i + 2];
+          buckets.set(k, b);
+        }
+        const top = [...buckets.values()].sort((a, b) => b[0] - a[0])[0];
+        if (top) $$('[data-dc-banner]').forEach((e) => { e.style.background = `rgb(${Math.round(top[1] / top[0])},${Math.round(top[2] / top[0])},${Math.round(top[3] / top[0])})`; });
+      } catch { /* keep the default */ }
+    };
+    img.src = src;
+  }
+  $$('[data-dc-banner]').forEach((e) => {
+    if (DISCORD_BANNER_IMAGE) e.style.background = `center / cover no-repeat url("${DISCORD_BANNER_IMAGE}")`;
+    else if (DISCORD_BANNER_COLOR) e.style.background = DISCORD_BANNER_COLOR;
+  });
   function show(d) {
     const status = d ? d.discord_status : null;
     const u = d && d.discord_user;
     const name = (u && (u.global_name || u.display_name || u.username)) || DISCORD_DISPLAY || DISCORD_NAME;
     const av = u && u.avatar ? `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.${u.avatar.startsWith('a_') ? 'gif' : 'png'}?size=160` : fallbackAvatar;
     $$('[data-dc-avatar]').forEach((img) => { img.src = av; });
+    bannerColor(av.replace(/size=\d+/, 'size=64'));
+    const deco = (u && u.avatar_decoration_data && u.avatar_decoration_data.asset) || (u ? '' : DISCORD_DECORATION);
+    $$('[data-dc-deco]').forEach((img) => {
+      img.hidden = !deco;
+      if (!deco) return;
+      const still = `https://cdn.discordapp.com/avatar-decoration-presets/${deco}.png?size=160&passthrough=false`;
+      const moving = `https://cdn.discordapp.com/avatar-decoration-presets/${deco}.png?size=160&passthrough=true`;
+      if (img.dataset.asset !== deco) { img.dataset.asset = deco; img.src = still; }
+      const card = img.closest('.dcard');
+      if (card && !card.dataset.decoHover) { card.dataset.decoHover = '1'; card.addEventListener('mouseenter', () => { img.src = moving; }); card.addEventListener('mouseleave', () => { img.src = still; }); }
+    });
     $$('[data-dc-name]').forEach((e) => { e.textContent = name; });
     $$('[data-dc-user]').forEach((e) => { e.textContent = (u && u.username) || DISCORD_NAME; });
     $$('[data-dc-dot]').forEach((e) => { e.className = `st-dot${e.classList.contains('big') ? ' big' : ''} ${status || ''}`; });
