@@ -100,8 +100,8 @@ section { padding: 34px 0; }
 .step-top { display: flex; align-items: center; gap: 10px; font-size: 16px; }
 .step-top [data-ico] { color: var(--amber); }
 .step-card ol { margin: 14px 0 0; padding: 0; list-style: none; counter-reset: s; }
-.step-card li { counter-increment: s; position: relative; padding: 0 0 10px 34px; color: #c4c4cd; font-size: 14px; }
-.step-card li::before { content: counter(s); position: absolute; left: 0; top: 1px; width: 22px; height: 22px; border-radius: 7px; background: rgba(255,180,0,.12); color: var(--amber-soft); font: 700 12px/22px var(--mono); text-align: center; }
+.step-card li { counter-increment: s; position: relative; padding: 0 0 10px 22px; color: #c4c4cd; font-size: 14px; }
+.step-card li::before { content: counter(s) '.'; position: absolute; left: 0; top: 0; color: var(--amber-soft); font-weight: 800; font-size: 14px; }
 .step-card li b { color: var(--text); }
 
 /* ---------- features ---------- */
