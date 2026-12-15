@@ -3,72 +3,151 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#050507">
-<title>Nocturne</title>
+<meta name="theme-color" content="#060608">
+<title>Nocturne · your music on every screen</title>
+<meta name="description" content="Nocturne is a private music and movie player. Your own library on your PC, your phone and your TV.">
 <link rel="icon" href="/nocturne/icon.png">
 <link rel="apple-touch-icon" href="/nocturne/apple-touch-icon.png">
 <link rel="stylesheet" href="/nocturne/site.css">
 </head>
 <body>
+<div class="glow"></div>
 <div class="grain"></div>
 <svg class="bg-traces" id="bgTraces" aria-hidden="true"></svg>
 
 <header class="nav">
   <a class="brand" href="/nocturne/"><span class="logo" data-logo="26"></span><b>Nocturne</b></a>
-  <nav><a href="#devices" data-k="nav.devices"></a><a href="#features" data-k="nav.features"></a><a href="#access" data-k="nav.access"></a></nav>
-  <a class="pill" href="#access"><span class="led"></span><span data-k="nav.pill"></span></a>
+  <nav class="links">
+    <a href="#apps">Apps</a><a href="#install">Install</a><a href="#features">Features</a><a href="#devices">Devices</a><a href="#faq">FAQ</a>
+  </nav>
+  <a class="status" href="#access" title="mrbit_100 on Discord"><span class="st-dot" data-dc-dot></span><span data-dc-status>Discord</span></a>
+  <a class="btn primary sm" href="#access"><span data-ico="lock" data-s="15"></span>Request access</a>
 </header>
 
 <main>
   <section class="hero">
     <div class="hero-l">
-      <div class="tag"><span class="tag-dot"><span class="led"></span></span><span data-k="hero.tag"></span></div>
-      <h1><span data-k="hero.title1"></span><span class="dim" data-k="hero.title2"></span></h1>
+      <a class="badge" href="#access"><span class="badge-new">Private</span>Nocturne 0.1 is in testing</a>
+      <h1>Your music,<br><span>on every screen.</span></h1>
     </div>
     <div class="hero-r">
-      <div class="intro" data-k="hero.intro" data-long></div>
-      <div class="chips"><span class="chip" data-k="hero.chip1"></span><span class="chip" data-k="hero.chip2"></span><span class="chip" data-k="hero.chip3"></span></div>
-      <a class="owner-mini" href="#access" id="ownerMini"><span class="av-sm" id="ownerMiniAv"></span><span id="ownerMiniName"></span><span class="st-dot" id="ownerMiniDot"></span></a>
+      <p>Nocturne is a music and movie player for your own library. Add your files on the PC, then play them on your phone with no signal, or send a film to the TV.</p>
+      <div class="pills">
+        <span class="pill"><b>Desktop</b> your library</span>
+        <span class="pill"><b>Phone</b> offline</span>
+        <span class="pill"><b>TV</b> movies</span>
+      </div>
+      <a class="hello" href="#access"><span data-ico="chat" data-s="15"></span>Want in? <b>Message mrbit_100</b></a>
     </div>
   </section>
 
-  <section class="board-wrap" id="devices">
-    <div class="sec-head"><h2 data-k="board.title"></h2><p data-k="board.intro" data-long></p></div>
-    <div class="board" id="board">
-      <svg class="board-svg" id="boardSvg" aria-hidden="true"></svg>
-      <div class="chip-core" id="chipCore"><div class="chip-pins"></div><span class="logo" data-logo="64"></span><b data-k="board.chip"></b><i class="chip-id">NCT-01</i></div>
-      <div class="node" data-node="windows"><span class="nico" data-ico="pc"></span><div><b data-k="device.windows.name"></b><span data-k="device.windows.note"></span></div><i class="pad"></i></div>
-      <div class="node" data-node="android"><span class="nico" data-ico="phone"></span><div><b data-k="device.android.name"></b><span data-k="device.android.note"></span></div><i class="pad"></i></div>
-      <div class="node" data-node="iphone"><span class="nico" data-ico="iphone"></span><div><b data-k="device.iphone.name"></b><span data-k="device.iphone.note"></span></div><i class="pad"></i></div>
-      <div class="node" data-node="tv"><span class="nico" data-ico="tv"></span><div><b data-k="device.tv.name"></b><span data-k="device.tv.note"></span></div><i class="pad"></i></div>
-      <div class="node" data-node="discord"><span class="nico" data-ico="chat"></span><div><b data-k="device.discord.name"></b><span data-k="device.discord.note"></span></div><i class="pad"></i></div>
-      <div class="node" data-node="cloud"><span class="nico" data-ico="cloud"></span><div><b data-k="device.cloud.name"></b><span data-k="device.cloud.note"></span></div><i class="pad"></i></div>
+  <section class="apps" id="apps">
+    <article class="app-card reveal">
+      <div class="card-head">
+        <div class="app-ico"><span class="logo" data-logo="34"></span></div>
+        <div class="card-title"><h2>Nocturne for PC</h2><div class="mono">Windows 10 &amp; 11 · 0.1</div></div>
+        <span class="tag">Main app</span>
+      </div>
+      <p class="card-text">The home of your library. Drop in albums, folders or zip files and Nocturne sorts them, fills in the details and keeps your phone in sync.</p>
+      <div class="shot desktop"><img src="/nocturne/img/desktop-home.webp" alt="Nocturne on Windows: home screen with albums and playlists" loading="lazy" width="1440" height="900"></div>
+      <div class="card-btns">
+        <a class="btn primary" href="#access"><span data-ico="windows" data-s="16"></span>Nocturne for Windows</a>
+        <a class="btn dark" href="#features"><span data-ico="spark" data-s="16"></span>What it does</a>
+      </div>
+      <div class="meta"><span class="dot"></span><b>Private build</b><span>FLAC, MP3 and WAV</span><span>Movies and TV</span><span>Free</span></div>
+    </article>
+
+    <article class="app-card reveal">
+      <div class="card-head">
+        <div class="app-ico light"><span data-ico="phone" data-s="26"></span></div>
+        <div class="card-title"><h2>Nocturne for phones</h2><div class="mono">Android · iPhone</div></div>
+        <span class="tag amber">Offline</span>
+      </div>
+      <p class="card-text">The same library in your pocket. Download albums and playlists and they keep playing with no signal, with lyrics and lock screen controls.</p>
+      <div class="shot phones">
+        <img class="ph ph-a" src="/nocturne/img/phone-home.webp" alt="Nocturne on a phone: home screen" loading="lazy" width="585" height="1266">
+        <img class="ph ph-b" src="/nocturne/img/phone-player.webp" alt="Nocturne on a phone: now playing" loading="lazy" width="585" height="1266">
+        <img class="ph ph-c" src="/nocturne/img/phone-album.webp" alt="Nocturne on a phone: an album" loading="lazy" width="585" height="1266">
+      </div>
+      <div class="card-btns">
+        <a class="btn primary" href="#install"><span data-ico="android" data-s="16"></span>Android</a>
+        <a class="btn dark" href="#install"><span data-ico="phone" data-s="16"></span>iPhone</a>
+      </div>
+      <div class="meta"><span class="dot"></span><b>Installs from the browser</b><span>No app store</span><span>Likes sync back</span></div>
+    </article>
+  </section>
+
+  <section class="install" id="install">
+    <div class="sec-head reveal"><h2>Install</h2><p>You need an invite first. Once you have one, it takes about a minute.</p></div>
+    <div class="steps-grid">
+      <div class="step-card reveal">
+        <div class="step-top"><span data-ico="windows" data-s="20"></span><b>PC</b></div>
+        <ol><li>Run the installer I send you.</li><li>Open Nocturne and sign in with Google, or paste your invite link.</li><li>Drag your music in. That's it.</li></ol>
+      </div>
+      <div class="step-card reveal">
+        <div class="step-top"><span data-ico="android" data-s="20"></span><b>Android</b></div>
+        <ol><li>Open your invite link in Chrome.</li><li>Sign in, then tap <b>Install</b>, or the menu and <b>Install app</b>.</li><li>Nocturne is now in your app drawer.</li></ol>
+      </div>
+      <div class="step-card reveal">
+        <div class="step-top"><span data-ico="phone" data-s="20"></span><b>iPhone</b></div>
+        <ol><li>Open your invite link in Safari.</li><li>Tap <b>Share</b>, then <b>Add to Home Screen</b>.</li><li>Open it from the Home Screen and sign in there.</li></ol>
+      </div>
     </div>
   </section>
 
   <section id="features">
-    <div class="sec-head"><h2 data-k="features.title"></h2></div>
-    <div class="features" id="featureGrid"></div>
+    <div class="sec-head reveal"><h2>What it does</h2><p>The parts of a streaming app I actually use, for music I own.</p></div>
+    <div class="features">
+      <div class="feat reveal"><span class="f-ico" data-ico="upload"></span><h3>Uploads that sort themselves</h3><p>Albums, folders and zips go in at once. Titles, artists and covers come from the files, FLAC turns into MP3 320, and duplicates are blocked.</p></div>
+      <div class="feat reveal"><span class="f-ico" data-ico="lyrics"></span><h3>Synced lyrics</h3><p>Lyrics scroll with the song, read from your files or looked up when they're missing.</p></div>
+      <div class="feat reveal"><span class="f-ico" data-ico="speed"></span><h3>Slowed and sped up</h3><p>Play any song from 0.7× to 1.3×. Nocturne remembers the speed for each song.</p></div>
+      <div class="feat reveal"><span class="f-ico" data-ico="download"></span><h3>Offline on your phone</h3><p>Download what you want for the walk, the gym or the plane. Songs only in the cloud show as locked when you're offline.</p></div>
+      <div class="feat reveal"><span class="f-ico" data-ico="film"></span><h3>Movies</h3><p>Films on your PC with posters, subtitles, resume and a choice of quality.</p></div>
+      <div class="feat reveal"><span class="f-ico" data-ico="tv"></span><h3>Play on the TV</h3><p>Send a movie to a Samsung or other smart TV and control it from the PC, volume included.</p></div>
+      <div class="feat reveal"><span class="f-ico" data-ico="users"></span><h3>Friends</h3><p>Invite links with a storage limit each. Everyone only sees their own music.</p></div>
+      <div class="feat reveal"><span class="f-ico" data-ico="chat"></span><h3>Discord status</h3><p>Shows the song you're listening to on your Discord profile, and clears when you pause.</p></div>
+      <div class="feat reveal"><span class="f-ico" data-ico="cloud"></span><h3>Your own cloud</h3><p>Music is stored in a private Cloudflare bucket, not on someone else's servers. Keep it on the PC only if you prefer.</p></div>
+    </div>
+  </section>
+
+  <section class="devices" id="devices">
+    <div class="sec-head reveal"><h2>Works with</h2><p>One library, wherever you are.</p></div>
+    <div class="dev-row reveal">
+      <div class="dev"><span data-ico="windows" data-s="24"></span><b>Windows PC</b><i>Main app</i></div>
+      <div class="dev"><span data-ico="android" data-s="24"></span><b>Android</b><i>Chrome install</i></div>
+      <div class="dev"><span data-ico="phone" data-s="24"></span><b>iPhone</b><i>Home Screen app</i></div>
+      <div class="dev"><span data-ico="tv" data-s="24"></span><b>Smart TVs</b><i>Samsung, LG, DLNA</i></div>
+      <div class="dev"><span data-ico="chat" data-s="24"></span><b>Discord</b><i>Rich presence</i></div>
+    </div>
+  </section>
+
+  <section class="faq" id="faq">
+    <div class="sec-head reveal"><h2>FAQ</h2></div>
+    <div class="faq-list reveal">
+      <details><summary>Is it free?</summary><p>Yes. There's nothing to buy and no subscription.</p></details>
+      <details><summary>Why is it invite only?</summary><p>It's still a test build, and your music is stored on storage I pay for, so I'm keeping it to people I know for now.</p></details>
+      <details><summary>Where does the music come from?</summary><p>From you. Nocturne plays files you already have. It doesn't stream or sell music.</p></details>
+      <details><summary>Does it work without internet?</summary><p>On the PC, always. On your phone, anything you've downloaded plays offline.</p></details>
+      <details><summary>Can other people see my music?</summary><p>No. Each person has their own private folder. Nobody else can see or play what you upload.</p></details>
+      <details><summary>Is there a Mac version?</summary><p>Not yet. The phone app works on iPhone through Safari.</p></details>
+    </div>
   </section>
 
   <section class="access" id="access">
-    <div class="access-card">
+    <div class="access-card reveal">
       <div class="access-l">
-        <div class="lock"><span data-ico="lock"></span></div>
-        <h2 data-k="access.title"></h2>
-        <div class="access-text" data-k="access.text" data-long></div>
-        <a class="btn" id="discordBtn" target="_blank" rel="noopener"><span data-ico="chat"></span><span data-k="access.button"></span></a>
+        <span class="badge"><span class="badge-new">Private</span>Invite only</span>
+        <h2>Want to try it?</h2>
+        <p>Nocturne isn't public yet. Send me a message on Discord and I'll send you an invite link and the installer.</p>
+        <a class="btn primary" data-dc-link target="_blank" rel="noopener"><span data-ico="chat" data-s="16"></span>Message mrbit_100</a>
       </div>
-      <div class="owner">
-        <div class="owner-label" data-k="owner.label"></div>
-        <div class="dcard" id="dcard">
-          <div class="dcard-banner"></div>
-          <div class="dcard-av"><img id="dcAv" alt=""><span class="st-dot big" id="dcDot"></span></div>
-          <div class="dcard-body">
-            <b id="dcName"></b><span id="dcUser"></span>
-            <div class="dcard-status" id="dcStatus"></div>
-            <div class="dcard-act" id="dcAct" hidden><span class="eq"><i></i><i></i><i></i></span><div><b id="dcActT"></b><span id="dcActS"></span></div></div>
-          </div>
+      <div class="dcard" id="dcard">
+        <div class="dc-banner"></div>
+        <div class="dc-av"><img data-dc-avatar alt=""><span class="st-dot big" data-dc-dot></span></div>
+        <div class="dc-body">
+          <b data-dc-name>mrbit_100</b><span data-dc-user>mrbit_100</span>
+          <div class="dc-status"><span class="st-dot" data-dc-dot></span><span data-dc-status>Discord</span></div>
+          <div class="dc-act" id="dcAct" hidden><span class="eq"><i></i><i></i><i></i></span><div><b id="dcActT"></b><span id="dcActS"></span></div></div>
         </div>
       </div>
     </div>
@@ -76,8 +155,8 @@
 </main>
 
 <footer class="foot">
-  <span class="logo" data-logo="20"></span><span data-k="footer.note"></span>
-  <a class="btn ghost" href="/nocturne/privacy/" data-k="footer.privacy"></a>
+  <div class="foot-l"><span class="logo" data-logo="20"></span><b>Nocturne</b><span>Made by mrbit_100</span></div>
+  <a class="btn dark sm" href="/nocturne/privacy/">Privacy policy</a>
 </footer>
 
 <script src="/nocturne/site.js"></script>
