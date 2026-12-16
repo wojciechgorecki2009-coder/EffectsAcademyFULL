@@ -103,6 +103,7 @@ section { padding: 34px 0; }
 .step-card li { counter-increment: s; position: relative; padding: 0 0 10px 22px; color: #c4c4cd; font-size: 14px; }
 .step-card li::before { content: counter(s) '.'; position: absolute; left: 0; top: 0; color: var(--amber-soft); font-weight: 800; font-size: 14px; }
 .step-card li b { color: var(--text); }
+.step-card .step-dl { margin-top: 6px; }
 
 /* ---------- features ---------- */
 .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
