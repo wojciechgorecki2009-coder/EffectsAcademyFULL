@@ -24,24 +24,11 @@ import { EASE_OUT, SPRING } from "@/lib/motion";
 const ASSETS_CHANGED_EVENT = "effectsacademy:assets-changed";
 
 const THEME_OPTIONS = [
-  { value: "dark", label: "Dark", note: "Default" },
+  { value: "mono", label: "Black & White", short: "B&W", note: "Default" },
+  { value: "dark", label: "Dark" },
   { value: "blue", label: "Light" },
   { value: "gray", label: "Gray" },
-  { value: "mono", label: "Black & White", short: "B&W" },
-  { value: "vice", label: "Vice City", short: "Vice" },
 ];
-
-/** During the Vice City season it is the one the site opens with, so it says so. */
-function themeOptions(seasonActive) {
-  if (!seasonActive) return THEME_OPTIONS;
-  return THEME_OPTIONS.map((option) =>
-    option.value === "vice"
-      ? { ...option, note: "Default" }
-      : option.value === "dark"
-        ? { value: option.value, label: option.label, short: option.short }
-        : option
-  );
-}
 
 const FONT_OPTIONS = [
   { value: "system", label: "San Francisco", note: "Default" },
@@ -216,8 +203,8 @@ function Segmented({ options, value, onSelect, layoutId }) {
 export default function Nav() {
   const { isUploader, lock, localPasswordEnabled } = useUploadAccess();
   const { user, hasPremium, logout, config } = useAuth();
-  const { theme, setTheme, font, setFont, seasonActive } = useTheme();
-  const appearanceOptions = themeOptions(seasonActive);
+  const { theme, setTheme, font, setFont } = useTheme();
+  const appearanceOptions = THEME_OPTIONS;
   const [accessOpen, setAccessOpen] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);

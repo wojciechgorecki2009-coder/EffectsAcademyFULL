@@ -16,7 +16,6 @@ import PersistentAudioBar from "@/components/PersistentAudioBar";
 import ConverterDock from "@/components/ConverterDock";
 import PremiumTermsGate from "@/components/PremiumTermsGate";
 import ExtensionLaunchAnnouncement from "@/components/ExtensionLaunchAnnouncement";
-import PalmBackdrop from "@/components/PalmBackdrop";
 import GridBackdrop from "@/components/GridBackdrop";
 import Home from "@/pages/Home";
 import CategoryPage from "@/pages/CategoryPage";
@@ -165,7 +164,6 @@ function AppFrame() {
     <GlassSheenRoot>
       <div className="App min-h-screen">
         <div className="film-grain" aria-hidden="true" />
-        {theme === "vice" && !isSetupMiniSite ? <PalmBackdrop /> : null}
         {theme === "mono" && !isSetupMiniSite ? <GridBackdrop /> : null}
         <ScrollToTopOnRouteChange />
         <AnalyticsTracker />

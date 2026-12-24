@@ -50,7 +50,7 @@ export default function Hero({ query, setQuery, totalAssets }) {
       data-testid="hero-section"
     >
       {/* Background composition. One wrapper, so a theme can fade the whole backdrop at once
-          (Vice City opens its sides and bottom so the palms behind the page show through). */}
+          (Black & White fades its bottom so the grid behind the page shows through). */}
       <div className="hero-backdrop pointer-events-none absolute inset-0 -z-10" aria-hidden="true">
       <motion.div className="absolute inset-0" style={staticHero ? undefined : { y: bgY, scale: bgScale }}>
         <img
