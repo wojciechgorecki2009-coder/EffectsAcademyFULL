@@ -17,7 +17,7 @@ import {
   SelectItem,
 } from "@/components/ui/select";
 import { Upload, ImagePlus, RefreshCw, Clapperboard, ShieldCheck } from "lucide-react";
-import { api, CATEGORIES, SHOWS, FILE_BASE } from "@/lib/api";
+import { api, buildFileUrl, CATEGORIES, getAuthToken, SHOWS } from "@/lib/api";
 import { useUploadAccess } from "@/lib/uploadAccess";
 import { toast } from "sonner";
 
@@ -361,9 +361,8 @@ export default function UploadModal({ open, onOpenChange, editing, onSaved }) {
       ? form.creator_tag
       : CUSTOM_CREATOR_VALUE;
   const showCustomCreatorInput = creatorSelectValue === CUSTOM_CREATOR_VALUE;
-  const thumbnailPreviewSrc = form.thumbnail_url
-    ? form.thumbnail_url.startsWith("http") ? form.thumbnail_url : `${FILE_BASE}${form.thumbnail_url}`
-    : "";
+  // Signed in, because Premium thumbnails only open for members and moderators.
+  const thumbnailPreviewSrc = buildFileUrl(form.thumbnail_url, getAuthToken());
 
   const uploadLabel = (field, ready) => {
     if (uploadingField !== field) return ready ? "File ready ✓" : "Click to upload";

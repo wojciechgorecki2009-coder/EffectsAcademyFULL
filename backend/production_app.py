@@ -306,6 +306,9 @@ async def serve_upload_with_audio_proxy(
 
     asset = await server.upload_asset_for_filename(filename)
     await server.require_upload_file_access(request, asset)
+    preview = await server.thumbnail_preview_redirect(request, filename)
+    if preview:
+        return RedirectResponse(preview, status_code=307, headers={"Cache-Control": "no-store"})
 
     media_type, _ = mimetypes.guess_type(filename)
     media_type = media_type or "application/octet-stream"

@@ -1297,3 +1297,12 @@ body { overflow-x: clip; }
   backdrop-filter: blur(20px) saturate(1.5);
 }
 .premium-player:fullscreen { border-radius: 0; }
+
+/* Premium previews: pictures can't be dragged out, selected or long-pressed to save. */
+.no-save, .no-save img, .no-save video {
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.no-save img { pointer-events: none; }

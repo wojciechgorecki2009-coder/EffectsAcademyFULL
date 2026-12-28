@@ -57,6 +57,14 @@ const youtubeEmbedUrl = (url = "") => {
   return id ? `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&modestbranding=1` : "";
 };
 
+/*
+ * Premium previews can't be saved from the page: no right-click menu, no dragging
+ * the picture out, no long-press menu on phones (.no-save in index.css). The real
+ * lock is on the server, which only gives non-members a small watermarked copy.
+ */
+const block = (event) => event.preventDefault();
+const NO_SAVE = { onContextMenu: block, onDragStart: block };
+
 const isTypingTarget = (target) => {
   if (!target?.closest) return false;
   return Boolean(target.closest("input, textarea, select, [contenteditable='true'], [role='textbox']"));
@@ -445,7 +453,7 @@ export default function AssetCard({ asset, featured = false, onChanged, allAsset
         data-testid={`asset-card-${asset.id}`}
         data-featured={featured ? "extension-launch" : undefined}
       >
-        <div className="asset-card-media">
+        <div className={`asset-card-media ${isPremium ? "no-save" : ""}`} {...(isPremium ? NO_SAVE : {})}>
           {thumbnailSrc ? (
             <button
               type="button"
@@ -676,7 +684,10 @@ export default function AssetCard({ asset, featured = false, onChanged, allAsset
               thumbnailIsVideo ? (
                 <video
                   src={thumbnailSrc}
-                  className="max-h-[60vh] w-full rounded-2xl bg-[var(--fill)] object-contain"
+                  className={`max-h-[60vh] w-full rounded-2xl bg-[var(--fill)] object-contain ${isPremium ? "no-save" : ""}`}
+                  {...(isPremium
+                    ? { ...NO_SAVE, controlsList: "nodownload noremoteplayback", disablePictureInPicture: true, disableRemotePlayback: true }
+                    : {})}
                   controls
                   muted
                   loop
@@ -684,11 +695,13 @@ export default function AssetCard({ asset, featured = false, onChanged, allAsset
                   autoPlay
                 />
               ) : (
-                <img
-                  src={thumbnailSrc}
-                  alt={asset.title}
-                  className="max-h-[60vh] w-full rounded-2xl bg-[var(--fill)] object-contain"
-                />
+                <div className={isPremium ? "no-save" : undefined} {...(isPremium ? NO_SAVE : {})}>
+                  <img
+                    src={thumbnailSrc}
+                    alt={asset.title}
+                    className="max-h-[60vh] w-full rounded-2xl bg-[var(--fill)] object-contain"
+                  />
+                </div>
               )
             ) : (
               <div className="flex min-h-72 items-center justify-center rounded-2xl bg-[var(--fill)] text-ink-3">
@@ -702,10 +715,13 @@ export default function AssetCard({ asset, featured = false, onChanged, allAsset
                 <h4 className="mb-3 font-display text-[15px] font-semibold text-ink">Related assets</h4>
                 <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
                   {relatedAssets.map((related) => {
-                    const relatedThumb = related.thumbnail_url ? buildFileUrl(related.thumbnail_url) : "";
+                    const relatedPremium = related.category === "Premium";
+                    const relatedThumb = related.thumbnail_url
+                      ? buildFileUrl(related.thumbnail_url, relatedPremium && hasPremium ? getAuthToken() : "")
+                      : "";
                     return (
                       <div key={related.id} className="overflow-hidden rounded-2xl bg-[var(--fill)]">
-                        <div className="aspect-video">
+                        <div className={`aspect-video ${relatedPremium ? "no-save" : ""}`} {...(relatedPremium ? NO_SAVE : {})}>
                           {relatedThumb ? (
                             <PreviewMedia src={relatedThumb} title={related.title} className="h-full w-full object-cover" />
                           ) : (

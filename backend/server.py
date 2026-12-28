@@ -21,14 +21,18 @@ import secrets
 import base64
 import subprocess
 import tempfile
+import hashlib
+import hmac
+import ipaddress
+import socket
 from collections import defaultdict, deque
 from email.message import EmailMessage
 from pathlib import Path
 from pydantic import BaseModel, Field, EmailStr
 from typing import List, Optional
 from datetime import datetime, timezone
-from urllib.parse import quote, urlencode, urlsplit
-from PIL import Image, ImageOps, UnidentifiedImageError
+from urllib.parse import quote, urlencode, urljoin, urlsplit
+from PIL import Image, ImageDraw, ImageFont, ImageOps, UnidentifiedImageError
 import jwt
 import stripe
 from google.oauth2 import id_token as google_id_token
@@ -1763,6 +1767,8 @@ async def list_extension_assets(request: Request):
     ).sort("created_at", -1).to_list(2000)
     for doc in docs:
         doc["has_external_url"] = bool(doc.get("external_url"))
+        if doc.get("category") == "Premium":
+            doc["thumbnail_url"] = member_thumbnail_url(doc.get("thumbnail_url") or "")
     return docs
 
 
@@ -2280,6 +2286,8 @@ async def upload_direct_url(
         raise HTTPException(status_code=400, detail="Invalid filename")
     asset = await upload_asset_for_filename(filename)
     await require_upload_file_access(request, asset)
+    if await thumbnail_preview_redirect(request, filename):
+        raise HTTPException(status_code=402, detail="Premium subscription required")
     url = await build_upload_access_url(filename, asset, request, download=download, name=name)
     return {"url": url, "expires_in_seconds": 900 if USE_OBJECT_STORAGE else None}
 
@@ -2296,6 +2304,9 @@ async def serve_upload(
 
     asset = await upload_asset_for_filename(filename)
     await require_upload_file_access(request, asset)
+    preview = await thumbnail_preview_redirect(request, filename)
+    if preview:
+        return RedirectResponse(preview, status_code=307, headers={"Cache-Control": "no-store"})
 
     if USE_OBJECT_STORAGE:
         url = await build_upload_access_url(filename, asset, request, download=download, name=name)
@@ -2372,10 +2383,14 @@ async def list_assets(
     docs = await db.assets.find(q, {"_id": 0}).sort("created_at", -1).to_list(2000)
     user = await request_user(request)
     can_manage = can_manage_assets(user)
+    is_member = has_premium_access(user)
     for doc in docs:
         doc["has_external_url"] = bool(doc.get("external_url"))
         if doc.get("category") == "Premium" and not can_manage:
             doc["external_url"] = ""
+            # Moderators keep the plain address, because the edit form saves it back.
+            thumb = doc.get("thumbnail_url") or ""
+            doc["thumbnail_url"] = member_thumbnail_url(thumb) if is_member else premium_preview_url(doc)
             if doc.get("is_video"):
                 doc["file_url"] = ""
                 doc["original_filename"] = ""
@@ -2402,6 +2417,7 @@ async def create_asset(payload: AssetCreate, request: Request):
     await db.assets.insert_one(asset.model_dump())
     if asset.is_video:
         schedule_video_job(asset.id)
+    premium_thumbnail_changed(asset.model_dump())
     return asset
 
 
@@ -2467,6 +2483,7 @@ async def update_asset(
     if reschedule_video:
         schedule_video_job(asset_id)
     doc = await db.assets.find_one({"id": asset_id}, {"_id": 0})
+    premium_thumbnail_changed(doc)
     return doc
 
 
@@ -3157,6 +3174,269 @@ async def resume_premium_video_jobs():
     ).to_list(200)
     for doc in pending:
         schedule_video_job(doc["id"])
+
+
+# Premium thumbnails -----------------------------------------------------
+# A Premium thumbnail can be the asset itself (a GIF, an overlay still...), so the
+# original is only for members. Everyone else gets a small watermarked copy, made
+# once and kept in storage.
+PREVIEW_VERSION = "v1"
+PREVIEW_MAX_SIDE = 480
+PREVIEW_MAX_SECONDS = 6
+_premium_thumbs: dict = {"at": 0.0, "files": {}}
+_preview_slot = asyncio.Semaphore(1)  # one at a time: the API runs on a small server
+_preview_ready: set = set()
+_preview_failed: dict = {}
+
+
+def thumbnail_filename(url: str = "") -> str:
+    match = re.search(r"/api/uploads/([^/?#]+)(?:[?#].*)?$", url or "")
+    return match.group(1) if match else ""
+
+
+def thumbnail_key(filename: str) -> str:
+    return hmac.new(JWT_SECRET.encode(), f"thumb:{filename}".encode(), hashlib.sha256).hexdigest()[:32]
+
+
+def member_thumbnail_url(url: str) -> str:
+    """The original, with a key so it loads where no login is sent (After Effects)."""
+    filename = thumbnail_filename(url)
+    return f"/api/uploads/{filename}?k={thumbnail_key(filename)}" if filename else url
+
+
+def preview_storage_key(url: str) -> str:
+    ext = "mp4" if is_video_filename(url) else "webp"
+    source = thumbnail_filename(url) or url
+    return f"premium-preview-{PREVIEW_VERSION}-{hashlib.sha256(source.encode()).hexdigest()[:24]}.{ext}"
+
+
+def premium_preview_url(asset: dict) -> str:
+    thumb = asset.get("thumbnail_url") or ""
+    if not thumb:
+        return ""
+    stem, ext = preview_storage_key(thumb).rsplit(".", 1)
+    return f"/api/assets/{asset['id']}/preview.{ext}?v={stem[-8:]}"
+
+
+async def premium_thumbnail_files() -> dict:
+    """Uploaded file -> Premium asset it is the thumbnail of. Read on every image request, so cached."""
+    if time.time() - _premium_thumbs["at"] < 60:
+        return _premium_thumbs["files"]
+    docs = await db.assets.find(
+        {"thumbnail_url": {"$nin": ["", None]}}, {"_id": 0, "id": 1, "category": 1, "thumbnail_url": 1}
+    ).to_list(10000)
+    files, shared = {}, set()
+    for doc in docs:
+        filename = thumbnail_filename(doc.get("thumbnail_url"))
+        if not filename:
+            continue
+        if doc.get("category") == "Premium":
+            files[filename] = doc
+        else:
+            shared.add(filename)  # also the thumbnail of a free asset, so already public
+    _premium_thumbs.update(at=time.time(), files={k: v for k, v in files.items() if k not in shared})
+    return _premium_thumbs["files"]
+
+
+async def thumbnail_preview_redirect(request: Request, filename: str) -> str:
+    """Where to send someone who asks for a Premium original without membership ("" = let them have it)."""
+    asset = (await premium_thumbnail_files()).get(filename)
+    if not asset:
+        return ""
+    if hmac.compare_digest(request.query_params.get("k", ""), thumbnail_key(filename)):
+        return ""
+    if has_premium_access(await request_user(request)):
+        return ""
+    return premium_preview_url(asset)
+
+
+def public_address(url: str) -> bool:
+    parts = urlsplit(url)
+    if parts.scheme not in {"http", "https"} or not parts.hostname:
+        return False
+    try:
+        infos = socket.getaddrinfo(parts.hostname, parts.port or (443 if parts.scheme == "https" else 80))
+        return all(ipaddress.ip_address(info[4][0]).is_global for info in infos)
+    except (OSError, ValueError):
+        return False
+
+
+def download_thumbnail(url: str, target: Path) -> None:
+    for _ in range(4):
+        if not public_address(url):
+            raise ValueError("Thumbnail address isn't public")
+        with requests.get(url, stream=True, timeout=(10, 60), allow_redirects=False) as response:
+            if response.is_redirect:
+                url = urljoin(url, response.headers["location"])
+                continue
+            response.raise_for_status()
+            size = 0
+            with open(target, "wb") as out:
+                for chunk in response.iter_content(256 * 1024):
+                    size += len(chunk)
+                    if size > MAX_UPLOAD_BYTES:
+                        raise ValueError("Thumbnail is too large")
+                    out.write(chunk)
+            return
+    raise ValueError("Too many redirects")
+
+
+def watermark_layer(size: tuple) -> Image.Image:
+    font = ImageFont.load_default(18)
+    side = int((size[0] ** 2 + size[1] ** 2) ** 0.5) + 40
+    layer = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(layer)
+    text = "EFFECTS ACADEMY  PREVIEW"
+    step = int(draw.textlength(text, font=font)) + 46
+    for row, y in enumerate(range(0, side, 74)):
+        for x in range(-(row % 2) * step // 2, side, step):
+            draw.text((x, y), text, font=font, fill=(255, 255, 255, 84), stroke_width=1, stroke_fill=(0, 0, 0, 70))
+    layer = layer.rotate(24, resample=Image.BICUBIC)
+    left, top = (side - size[0]) // 2, (side - size[1]) // 2
+    return layer.crop((left, top, left + size[0], top + size[1]))
+
+
+def make_image_preview(source: Path, target: Path) -> None:
+    with Image.open(source) as image:
+        frames, durations, mark = [], [], None
+        elapsed = pending = 0
+        for index in range(getattr(image, "n_frames", 1)):
+            image.seek(index)
+            length = int(image.info.get("duration") or 100)
+            # Keep about 12 frames a second for the first few seconds.
+            if frames and pending < 80:
+                pending += length
+                durations[-1] += length
+            else:
+                frame = image.convert("RGBA")
+                if not getattr(image, "is_animated", False):
+                    frame = ImageOps.exif_transpose(frame)
+                frame.thumbnail((PREVIEW_MAX_SIDE, PREVIEW_MAX_SIDE), Image.BILINEAR)
+                mark = mark or watermark_layer(frame.size)
+                # Flattened: a see-through overlay is no use once it has a background.
+                flat = Image.new("RGBA", frame.size, (24, 24, 27, 255))
+                flat.alpha_composite(frame)
+                flat.alpha_composite(mark)
+                frames.append(flat.convert("RGB"))
+                durations.append(length)
+                pending = length
+            elapsed += length
+            if elapsed >= PREVIEW_MAX_SECONDS * 1000:
+                break
+    if len(frames) == 1:
+        frames[0].save(target, "WEBP", quality=60, method=4)
+    else:
+        frames[0].save(target, "WEBP", save_all=True, append_images=frames[1:], duration=durations, loop=0, quality=50, method=2)
+
+
+def make_video_preview(source: Path, target: Path, workdir: Path) -> None:
+    ffmpeg = find_ffmpeg()
+    if not ffmpeg:
+        raise RuntimeError("ffmpeg isn't available")
+    mark = workdir / "mark.png"
+    watermark_layer((PREVIEW_MAX_SIDE, PREVIEW_MAX_SIDE)).save(mark)
+    side = PREVIEW_MAX_SIDE
+    result = run_ffmpeg([
+        ffmpeg, "-hide_banner", "-nostdin", "-y", "-t", str(PREVIEW_MAX_SECONDS), "-i", str(source), "-i", str(mark),
+        "-filter_complex",
+        f"[0:v]fps=20,scale={side}:{side}:force_original_aspect_ratio=decrease:force_divisible_by=2[v];[v][1:v]overlay=0:0,format=yuv420p[o]",
+        "-map", "[o]", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "30", "-threads", "1",
+        "-movflags", "+faststart", str(target),
+    ], 180)
+    if result.returncode != 0 or not target.exists():
+        raise RuntimeError(f"ffmpeg failed: {result.stderr[-300:]}")
+
+
+async def preview_exists(key: str) -> bool:
+    if key in _preview_ready:
+        return True
+    if USE_OBJECT_STORAGE:
+        try:
+            await asyncio.to_thread(s3.head_object, Bucket=S3_BUCKET, Key=key)
+        except Exception:
+            return False
+    elif not (UPLOAD_DIR / key).exists():
+        return False
+    _preview_ready.add(key)
+    return True
+
+
+async def ensure_premium_preview(thumb: str) -> str:
+    """Storage key of the watermarked copy, making it first if needed ("" if it can't be made)."""
+    key = preview_storage_key(thumb)
+    if await preview_exists(key):
+        return key
+    async with _preview_slot:
+        if await preview_exists(key):
+            return key
+        if time.time() - _preview_failed.get(key, 0) < 600:
+            return ""
+        workdir = Path(tempfile.mkdtemp(prefix="ea-preview-"))
+        try:
+            filename = thumbnail_filename(thumb)
+            if filename:
+                source = await fetch_stored_file(filename, workdir)
+            else:
+                source = workdir / "source"
+                await asyncio.to_thread(download_thumbnail, thumb, source)
+            target = workdir / key
+            if key.endswith(".mp4"):
+                await asyncio.to_thread(make_video_preview, source, target, workdir)
+            else:
+                await asyncio.to_thread(make_image_preview, source, target)
+            await store_local_file(target, key, "video/mp4" if key.endswith(".mp4") else "image/webp")
+            _preview_ready.add(key)
+            return key
+        except Exception as exc:
+            _preview_failed[key] = time.time()
+            logging.warning("Couldn't make a Premium preview for %s: %s", thumb[:120], exc)
+            return ""
+        finally:
+            await asyncio.to_thread(shutil.rmtree, workdir, True)
+
+
+@api_router.get("/assets/{asset_id}/preview.{ext}")
+async def premium_asset_preview(asset_id: str, ext: str):
+    asset = await db.assets.find_one({"id": asset_id}, {"_id": 0, "category": 1, "thumbnail_url": 1})
+    if not asset or asset.get("category") != "Premium" or not asset.get("thumbnail_url"):
+        raise HTTPException(404, "Preview not found")
+    key = await ensure_premium_preview(asset["thumbnail_url"])
+    if not key:
+        raise HTTPException(404, "Preview not available", headers={"Cache-Control": "no-store"})
+    if USE_OBJECT_STORAGE:
+        url = await build_upload_access_url(key, None, None)
+        max_age = 86400 if S3_PUBLIC_BASE_URL else 600
+        return RedirectResponse(url, status_code=307, headers={"Cache-Control": f"public, max-age={max_age}"})
+    return FileResponse(UPLOAD_DIR / key, headers={"Cache-Control": "public, max-age=86400"})
+
+
+_background_tasks: set = set()
+
+
+def run_in_background(coroutine) -> None:
+    task = asyncio.get_running_loop().create_task(coroutine)
+    _background_tasks.add(task)
+    task.add_done_callback(_background_tasks.discard)
+
+
+def premium_thumbnail_changed(asset: dict) -> None:
+    _premium_thumbs["at"] = 0.0
+    if asset.get("category") == "Premium" and asset.get("thumbnail_url"):
+        run_in_background(ensure_premium_preview(asset["thumbnail_url"]))
+
+
+@app.on_event("startup")
+async def warm_premium_previews():
+    # Makes any missing previews quietly, so the first visitor doesn't wait for them.
+    async def warm():
+        await asyncio.sleep(15)
+        docs = await db.assets.find(
+            {"category": "Premium", "thumbnail_url": {"$nin": ["", None]}}, {"_id": 0, "thumbnail_url": 1}
+        ).to_list(2000)
+        for doc in docs:
+            await ensure_premium_preview(doc["thumbnail_url"])
+
+    run_in_background(warm())
 
 
 # Packs -----------------------------------------------------------------
