@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0b0c">
 <title>Nocturne · media made simple</title>
-<meta name="description" content="Nocturne is a private music and movie player. Your own library on your PC, your phone and your TV.">
+<meta name="description" content="Nocturne is a music and movie player. Your own library on your PC, your phone and your TV.">
 <link rel="canonical" href="https://effectsacademy.com/nocturne/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Nocturne">
@@ -18,7 +18,7 @@
 <link rel="icon" href="/nocturne/icon.png">
 <link rel="apple-touch-icon" href="/nocturne/apple-touch-icon.png">
 <link rel="preload" href="/nocturne/manrope.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/nocturne/site.css?v=3">
+<link rel="stylesheet" href="/nocturne/site.css?v=4">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -26,7 +26,7 @@
   <div class="wrap nav-in">
     <a class="brand" href="/nocturne/"><span class="logo" data-logo="26"></span>Nocturne</a>
     <nav class="links" aria-label="Page">
-      <a href="#features">Features</a><a href="#install">Install</a><a href="#faq">FAQ</a><a href="#access">Invites</a>
+      <a href="#features">Features</a><a href="#install">Install</a><a href="#faq">FAQ</a>
     </nav>
     <a class="btn primary sm" href="#install">Download</a>
   </div>
@@ -42,7 +42,7 @@
           <a class="btn primary" href="https://nocturne-api.limetelly200.workers.dev/download/windows"><span data-brand="windows" data-s="15"></span>Download for Windows</a>
           <a class="btn" href="#install">Android and iPhone</a>
         </div>
-        <p class="note">The PC app is a free download. Syncing to your phone needs an invite from me.</p>
+        <p class="note">Free to download. No ads, no subscription.</p>
       </div>
     </div>
     <div class="stage">
@@ -109,8 +109,8 @@
       <div><dt>Offline on your phone</dt><dd>Download what you want for the walk, the gym or the plane.</dd></div>
       <div><dt>Movies</dt><dd>Films on your PC with posters, subtitles, resume and a choice of quality.</dd></div>
       <div><dt>Play on the TV</dt><dd>Send a movie to a Samsung or other smart TV and control it from the PC, volume included.</dd></div>
-      <div><dt>Your own cloud</dt><dd>Synced music goes in a private folder on Nocturne's storage, or in your own Google Drive. Keep it on the PC only if you prefer.</dd></div>
-      <div><dt>Friends</dt><dd>Invite links with a storage limit each. Everyone only sees their own music.</dd></div>
+      <div><dt>Your own cloud</dt><dd>Synced music goes in a Nocturne folder in your own Google Drive. Keep it on the PC only if you prefer.</dd></div>
+      <div><dt>Updates</dt><dd>New versions of the PC app download by themselves.</dd></div>
       <div><dt>Discord status</dt><dd>Shows the song you're listening to on your Discord profile, and clears when you pause.</dd></div>
       <div><dt>One folder</dt><dd>Songs, covers, lyrics and playlists sit in a normal folder you can copy to a USB stick.</dd></div>
     </dl>
@@ -121,17 +121,17 @@
     <div class="cols">
       <div>
         <h3><span data-brand="windows" data-s="18"></span>PC</h3>
-        <ol><li>Download the installer and run it. If Windows says it protected your PC, click <b>More info</b>, then <b>Run anyway</b>.</li><li>Open Nocturne. If you have an invite, sign in with Google or paste your invite link.</li><li>Drag your music in. That's it.</li></ol>
+        <ol><li>Download the installer and run it. If Windows says it protected your PC, click <b>More info</b>, then <b>Run anyway</b>.</li><li>Open Nocturne. If you want your music on your phone too, go to <b>Settings</b>, then <b>Phone sync</b>, sign in with Google and connect your Google Drive.</li><li>Drag your music in. That's it.</li></ol>
         <a class="btn primary" href="https://nocturne-api.limetelly200.workers.dev/download/windows">Download for Windows</a><span class="size">127 MB</span>
       </div>
       <div>
         <h3><span data-brand="android" data-s="20"></span>Android</h3>
-        <ol><li>Download the app on your phone and open the file.</li><li>If your phone asks, allow Chrome to install unknown apps, then tap <b>Install</b>.</li><li>Open Nocturne and sign in with Google or your invite link.</li></ol>
+        <ol><li>Download the app on your phone and open the file.</li><li>If your phone asks, allow Chrome to install unknown apps, then tap <b>Install</b>.</li><li>Open Nocturne and sign in with the same Google account as on your PC.</li></ol>
         <a class="btn" href="/nocturne/Nocturne.apk" download>Download for Android</a><span class="size">4 MB</span>
       </div>
       <div>
         <h3><span data-brand="apple" data-s="19"></span>iPhone</h3>
-        <ol><li>Open your invite link in Safari.</li><li>Tap <b>Share</b>, then <b>Add to Home Screen</b>.</li><li>Open it from the Home Screen and sign in there.</li></ol>
+        <ol><li>Open <a href="https://nocturne-api.limetelly200.workers.dev/app/">Nocturne for iPhone</a> in Safari.</li><li>Tap <b>Share</b>, then <b>Add to Home Screen</b>.</li><li>Open it from the Home Screen and sign in with the same Google account as on your PC.</li></ol>
       </div>
     </div>
   </section>
@@ -140,29 +140,11 @@
     <h2>FAQ</h2>
     <dl>
       <div><dt>Is it free?</dt><dd>Yes. There's nothing to buy and no subscription.</dd></div>
-      <div><dt>Why is it invite only?</dt><dd>Only the phone and cloud part is. Anyone can download the PC app, but synced music is stored on storage I pay for, so I'm keeping that to people I know for now.</dd></div>
       <div><dt>Where does the music come from?</dt><dd>From you. Nocturne plays files you already have. It doesn't stream or sell music.</dd></div>
       <div><dt>Does it work without internet?</dt><dd>On the PC, always. On your phone, anything you've downloaded plays offline.</dd></div>
       <div><dt>Can other people see my music?</dt><dd>Each person has their own private folder, and other people using Nocturne can't see or play what you upload. The <a href="/nocturne/privacy/">privacy policy</a> covers where it's kept.</dd></div>
       <div><dt>Is there a Mac version?</dt><dd>Not yet. The phone app works on iPhone through Safari.</dd></div>
     </dl>
-  </section>
-
-  <section class="access wrap" id="access">
-    <div>
-      <h2>Want to try it?</h2>
-      <p>Phone sync is invite only. Send me a message on Discord and I'll send you an invite link.</p>
-      <a class="btn primary" data-dc-link target="_blank" rel="noopener"><span data-brand="discord" data-s="17"></span>Message mrbit_100</a>
-    </div>
-    <div class="dcard" id="dcard">
-      <div class="dc-banner" data-dc-banner></div>
-      <div class="dc-av"><img data-dc-avatar alt="" crossorigin="anonymous"><img class="dc-deco" data-dc-deco alt="" hidden><span class="st-dot big" data-dc-dot hidden></span></div>
-      <div class="dc-body">
-        <b data-dc-name>mrbit_100</b><span data-dc-user>mrbit_100</span>
-        <div class="dc-status" hidden><span class="st-dot" data-dc-dot></span><span data-dc-status></span></div>
-        <div class="dc-act" id="dcAct" hidden><b id="dcActT"></b><span id="dcActS"></span></div>
-      </div>
-    </div>
   </section>
 </main>
 
@@ -170,10 +152,10 @@
   <div class="wrap foot-in">
     <span class="brand"><span class="logo" data-logo="20"></span>Nocturne</span>
     <span class="by">Made by mrbit_100</span>
-    <nav aria-label="Footer"><a href="#install">Install</a><a href="/nocturne/privacy/">Privacy policy</a><a data-dc-link target="_blank" rel="noopener">Discord</a></nav>
+    <nav aria-label="Footer"><a href="#install">Install</a><a href="/nocturne/privacy/">Privacy policy</a><a href="https://discord.com/users/869329103424192522" target="_blank" rel="noopener">Discord</a></nav>
   </div>
 </footer>
 
-<script src="/nocturne/site.js?v=3"></script>
+<script src="/nocturne/site.js?v=4"></script>
 </body>
 </html>

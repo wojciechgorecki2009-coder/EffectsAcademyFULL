@@ -76,11 +76,11 @@ dt { font-weight: 650; }
 dd { color: var(--sub); }
 .rest dl { display: grid; grid-template-columns: 1fr 1fr; column-gap: 72px; margin-top: 30px; }
 .rest dl > div { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 24px; padding: 20px 0; border-top: 1px solid var(--line); }
-.faq { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 72px; }
+.faq { padding-bottom: 120px; display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 72px; }
 .faq dl > div { padding: 22px 0; border-top: 1px solid var(--line); }
 .faq dl > div:first-child { border-top: 0; padding-top: 4px; }
 .faq dd { margin-top: 6px; max-width: 660px; }
-.faq dd a, .policy a:not(.btn) { color: var(--text); text-decoration: underline; text-decoration-color: var(--dim); text-underline-offset: 3px; }
+.faq dd a, .cols li a, .policy a:not(.btn) { color: var(--text); text-decoration: underline; text-decoration-color: var(--dim); text-underline-offset: 3px; }
 
 .cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 56px; margin-top: 30px; border-top: 1px solid var(--line); padding-top: 30px; }
 .cols > div { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto 1fr auto; align-items: center; column-gap: 14px; }
@@ -89,26 +89,6 @@ dd { color: var(--sub); }
 .cols li { padding-left: 6px; margin-bottom: 10px; }
 .cols li b { color: var(--text); font-weight: 650; }
 .size { white-space: nowrap; color: var(--dim); font-size: 14px; }
-
-/* ---------- invites and the Discord card ---------- */
-.access { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 72px; align-items: center; margin-top: 136px; padding-bottom: 120px; }
-.access p { color: var(--sub); margin: 14px 0 26px; max-width: 460px; }
-.dcard { border-radius: 10px; overflow: hidden; background: var(--raise); border: 1px solid var(--line); }
-.dc-banner { height: 84px; background: #2b2d31; }
-.dc-av { position: relative; width: 88px; height: 88px; margin: -46px 0 0 16px; }
-.dc-av img { width: 88px; height: 88px; border-radius: 50%; border: 6px solid var(--raise); background: #24252b; object-fit: cover; }
-/* avatar decoration: 1.2x the picture, centred on it */
-.dc-av .dc-deco { position: absolute; left: -3.2px; top: -3.2px; width: 94.4px; height: 94.4px; max-width: none; border: 0; border-radius: 0; background: none; pointer-events: none; z-index: 1; }
-.dc-body { padding: 8px 22px 22px; }
-.dc-body > b { display: block; font-size: 19px; font-weight: 700; }
-.dc-body > span { color: var(--sub); font-size: 14px; }
-.dc-status { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 14px; }
-.dc-act { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.45; }
-.dc-act b { display: block; font-weight: 650; }
-.dc-act span { color: var(--sub); }
-.st-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; background: #747f8d; flex: none; }
-.st-dot.online { background: #23a55a; } .st-dot.idle { background: #f0b232; } .st-dot.dnd { background: #f23f43; }
-.st-dot.big { position: absolute; right: 2px; bottom: 4px; width: 22px; height: 22px; border: 5px solid var(--raise); z-index: 2; }
 
 /* ---------- footer ---------- */
 .foot { border-top: 1px solid var(--line); font-size: 14px; color: var(--sub); }
@@ -145,8 +125,6 @@ dd { color: var(--sub); }
   .cols { grid-template-columns: 1fr; gap: 0; padding-top: 0; }
   .cols > div { padding: 28px 0; border-bottom: 1px solid var(--line); }
   .pair { grid-template-columns: minmax(0, 1fr); gap: 72px; } .peek { height: 60vw; }
-  .access { grid-template-columns: 1fr; gap: 44px; }
-  .dcard { max-width: 340px; width: 100%; }
 }
 @media (max-width: 640px) {
   .wrap { padding-left: 20px; padding-right: 20px; }
@@ -157,12 +135,12 @@ dd { color: var(--sub); }
   .intro { font-size: 16.5px; }
   .hero .btn { flex: 1 1 100%; }
   .row, .pair, .rest, .install, .faq { padding-top: 88px; }
-  .access { margin-top: 88px; padding-bottom: 80px; }
   /* a whole PC window is unreadable at this width, so show its left part at a readable size */
   .stage { margin-top: 40px; padding-bottom: 0; height: 400px; }
   .stage .win { height: 350px; object-fit: cover; object-position: left top; }
   .hand { width: 136px; right: 14px; border-width: 4px; border-radius: 20px; }
   .crop-l .win { width: 100%; height: 300px; object-fit: cover; object-position: left top; }
+  .faq { padding-bottom: 80px; }
   .works { gap: 14px 28px; }
   .phones { display: flex; gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 -20px; padding: 0 20px 6px; scrollbar-width: none; }
   .phones::-webkit-scrollbar { display: none; }
