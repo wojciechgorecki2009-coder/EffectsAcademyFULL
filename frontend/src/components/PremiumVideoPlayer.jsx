@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { FILE_BASE, api } from "@/lib/api";
 import { EASE_OUT, SPRING_SNAPPY } from "@/lib/motion";
+import { playWithoutAddress } from "@/components/ProtectedMedia";
 
 /*
  * The site's own player for Premium videos.
@@ -116,7 +117,7 @@ function pickAutoQuality(qualities, sourceHeight, element) {
 
 /* ---------- entry ---------- */
 
-export default function PremiumVideoPlayer({ asset, poster = "", onView }) {
+export default function PremiumVideoPlayer({ asset, poster = null, onView }) {
   const [pass, setPass] = useState(null);
   const [failure, setFailure] = useState("");
   const viewed = useRef(false);
@@ -148,7 +149,7 @@ export default function PremiumVideoPlayer({ asset, poster = "", onView }) {
   if (!pass) {
     return (
       <div className="relative isolate aspect-video w-full overflow-hidden rounded-2xl bg-black shadow-[var(--shadow-card)]">
-        {poster ? <img src={poster} alt="" className="absolute inset-0 h-full w-full object-contain opacity-50" draggable={false} /> : null}
+        {poster ? <div className="no-save pointer-events-none absolute inset-0 opacity-50">{poster}</div> : null}
         <div className="absolute inset-0 flex items-center justify-center p-6 text-center">
           {failure ? (
             <p className="max-w-sm text-[14px] leading-relaxed text-white/85">{failure}</p>
@@ -206,6 +207,11 @@ function FilePlayer({ asset, pass, requestPass, poster, onView }) {
 
   const active = choice === "auto" ? autoHeight : choice;
   const src = active === null ? "" : `${FILE_BASE}${pass.url}${active ? `&q=${active}` : ""}`;
+
+  // The stream's address is taken off the element, so it isn't there to copy in the page.
+  useEffect(() => {
+    if (src && videoRef.current) playWithoutAddress(videoRef.current, src);
+  }, [src]);
 
   const rememberPosition = () => {
     const video = videoRef.current;
@@ -374,8 +380,6 @@ function FilePlayer({ asset, pass, requestPass, poster, onView }) {
       {src ? (
         <video
           ref={videoRef}
-          src={src}
-          poster={poster || undefined}
           className="absolute inset-0 h-full w-full object-contain"
           playsInline
           autoPlay
@@ -437,6 +441,10 @@ function FilePlayer({ asset, pass, requestPass, poster, onView }) {
           }}
           onError={recover}
         />
+      ) : null}
+
+      {poster && !duration && !failure ? (
+        <div className="no-save pointer-events-none absolute inset-0 z-[1]">{poster}</div>
       ) : null}
 
       {pass.watermark && !failure ? (

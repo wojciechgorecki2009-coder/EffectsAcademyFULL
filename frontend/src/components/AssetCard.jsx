@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AudioLines, Crown, Copy, Download, Eye, Film, ImageIcon, Link as LinkIcon, LockKeyhole, Pause, Pencil, Pin, Play, RefreshCw, Trash2 } from "lucide-react";
-import { CATEGORY_COLORS, FILE_BASE, api, buildFileUrl, buildDownloadUrl, deriveDownloadFilename, getAuthToken } from "@/lib/api";
+import { CATEGORY_COLORS, FILE_BASE, api, buildFileUrl, buildDownloadUrl, deriveDownloadFilename } from "@/lib/api";
 import { useUploadAccess } from "@/lib/uploadAccess";
 import { useAuth } from "@/lib/auth";
 import { playGlobalAudio, toggleGlobalAudio, useGlobalAudio } from "@/lib/globalAudio";
 import UploadModal from "@/components/UploadModal";
 import { CreatorName } from "@/components/CreatorLink";
 import PremiumVideoPlayer from "@/components/PremiumVideoPlayer";
+import ProtectedMedia, { premiumMediaPath } from "@/components/ProtectedMedia";
 import {
   Dialog,
   DialogContent,
@@ -196,10 +197,10 @@ export default function AssetCard({ asset, featured = false, onChanged, allAsset
   const youtubeThumb = isVideo ? youtubeThumbnailUrl(asset.external_url) : "";
   const youtubeEmbed = isVideo ? youtubeEmbedUrl(asset.external_url) : "";
   const thumbnailSrc = asset.thumbnail_url
-    ? buildFileUrl(asset.thumbnail_url, isPremium && hasPremium ? getAuthToken() : "", "")
+    ? isPremium ? premiumMediaPath(asset) : buildFileUrl(asset.thumbnail_url)
     : youtubeThumb;
   const fileSrc = asset.file_url
-    ? buildFileUrl(asset.file_url, isPremium && hasPremium ? getAuthToken() : "", "")
+    ? buildFileUrl(asset.file_url)
     : "";
   const isActiveAudio = Boolean(fileSrc) && globalAudio.originalSrc === fileSrc;
   const downloadFilename = deriveDownloadFilename(asset);
@@ -461,11 +462,15 @@ export default function AssetCard({ asset, featured = false, onChanged, allAsset
               className={`block h-full w-full text-left ${hasAudioPlayback || isPremiumVideo ? "cursor-pointer" : !isAudio || isVideo ? "cursor-zoom-in" : "cursor-default"}`}
               title={hasAudioPlayback ? "Play audio" : isWatchable ? "Watch video" : !isAudio ? "Open larger preview" : undefined}
             >
-              <PreviewMedia
-                src={thumbnailSrc}
-                title={asset.title}
-                className="asset-card-image h-full w-full object-cover"
-              />
+              {isPremium ? (
+                <ProtectedMedia asset={asset} className="asset-card-image h-full w-full object-cover" />
+              ) : (
+                <PreviewMedia
+                  src={thumbnailSrc}
+                  title={asset.title}
+                  className="asset-card-image h-full w-full object-cover"
+                />
+              )}
             </button>
           ) : (
             <div className="flex h-full w-full items-center justify-center text-ink-3">
@@ -667,7 +672,9 @@ export default function AssetCard({ asset, featured = false, onChanged, allAsset
             {isPremiumVideo ? (
               <PremiumVideoPlayer
                 asset={asset}
-                poster={thumbnailIsVideo ? "" : thumbnailSrc}
+                poster={thumbnailSrc && !thumbnailIsVideo ? (
+                  <ProtectedMedia asset={asset} className="absolute inset-0 h-full w-full object-contain" />
+                ) : null}
                 onView={setViewCount}
               />
             ) : isVideo && youtubeEmbed ? (
@@ -680,14 +687,18 @@ export default function AssetCard({ asset, featured = false, onChanged, allAsset
                   allowFullScreen
                 />
               </div>
+            ) : isPremium && thumbnailSrc ? (
+              <ProtectedMedia
+                asset={asset}
+                size="full"
+                controls
+                className="max-h-[60vh] w-full rounded-2xl bg-[var(--fill)] object-contain"
+              />
             ) : thumbnailSrc ? (
               thumbnailIsVideo ? (
                 <video
                   src={thumbnailSrc}
-                  className={`max-h-[60vh] w-full rounded-2xl bg-[var(--fill)] object-contain ${isPremium ? "no-save" : ""}`}
-                  {...(isPremium
-                    ? { ...NO_SAVE, controlsList: "nodownload noremoteplayback", disablePictureInPicture: true, disableRemotePlayback: true }
-                    : {})}
+                  className="max-h-[60vh] w-full rounded-2xl bg-[var(--fill)] object-contain"
                   controls
                   muted
                   loop
@@ -695,13 +706,11 @@ export default function AssetCard({ asset, featured = false, onChanged, allAsset
                   autoPlay
                 />
               ) : (
-                <div className={isPremium ? "no-save" : undefined} {...(isPremium ? NO_SAVE : {})}>
-                  <img
-                    src={thumbnailSrc}
-                    alt={asset.title}
-                    className="max-h-[60vh] w-full rounded-2xl bg-[var(--fill)] object-contain"
-                  />
-                </div>
+                <img
+                  src={thumbnailSrc}
+                  alt={asset.title}
+                  className="max-h-[60vh] w-full rounded-2xl bg-[var(--fill)] object-contain"
+                />
               )
             ) : (
               <div className="flex min-h-72 items-center justify-center rounded-2xl bg-[var(--fill)] text-ink-3">
@@ -716,13 +725,13 @@ export default function AssetCard({ asset, featured = false, onChanged, allAsset
                 <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
                   {relatedAssets.map((related) => {
                     const relatedPremium = related.category === "Premium";
-                    const relatedThumb = related.thumbnail_url
-                      ? buildFileUrl(related.thumbnail_url, relatedPremium && hasPremium ? getAuthToken() : "")
-                      : "";
+                    const relatedThumb = related.thumbnail_url && !relatedPremium ? buildFileUrl(related.thumbnail_url) : "";
                     return (
                       <div key={related.id} className="overflow-hidden rounded-2xl bg-[var(--fill)]">
                         <div className={`aspect-video ${relatedPremium ? "no-save" : ""}`} {...(relatedPremium ? NO_SAVE : {})}>
-                          {relatedThumb ? (
+                          {relatedPremium && related.thumbnail_url ? (
+                            <ProtectedMedia asset={related} className="h-full w-full object-cover" />
+                          ) : relatedThumb ? (
                             <PreviewMedia src={relatedThumb} title={related.title} className="h-full w-full object-cover" />
                           ) : (
                             <div className="flex h-full w-full items-center justify-center text-xs text-ink-3">No preview</div>

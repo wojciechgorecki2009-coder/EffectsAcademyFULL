@@ -17,9 +17,10 @@ import {
   SelectItem,
 } from "@/components/ui/select";
 import { Upload, ImagePlus, RefreshCw, Clapperboard, ShieldCheck } from "lucide-react";
-import { api, buildFileUrl, CATEGORIES, getAuthToken, SHOWS } from "@/lib/api";
+import { api, buildFileUrl, CATEGORIES, SHOWS } from "@/lib/api";
 import { useUploadAccess } from "@/lib/uploadAccess";
 import { toast } from "sonner";
+import ProtectedMedia from "@/components/ProtectedMedia";
 
 const THUMBNAIL_ACCEPT = "image/*,video/mp4,video/webm,video/quicktime,video/x-m4v";
 const PREMIUM_VIDEO_ACCEPT = "video/mp4,video/webm,video/quicktime,video/x-m4v,.mp4,.webm,.mov,.m4v";
@@ -361,8 +362,9 @@ export default function UploadModal({ open, onOpenChange, editing, onSaved }) {
       ? form.creator_tag
       : CUSTOM_CREATOR_VALUE;
   const showCustomCreatorInput = creatorSelectValue === CUSTOM_CREATOR_VALUE;
-  // Signed in, because Premium thumbnails only open for members and moderators.
-  const thumbnailPreviewSrc = buildFileUrl(form.thumbnail_url, getAuthToken());
+  const thumbnailPreviewSrc = buildFileUrl(form.thumbnail_url);
+  // A saved Premium thumbnail only opens for a signed-in member or moderator. A new one isn't locked yet.
+  const savedPremiumThumbnail = editing?.category === "Premium" && Boolean(form.thumbnail_url) && form.thumbnail_url === editing.thumbnail_url;
 
   const uploadLabel = (field, ready) => {
     if (uploadingField !== field) return ready ? "File ready ✓" : "Click to upload";
@@ -667,7 +669,9 @@ export default function UploadModal({ open, onOpenChange, editing, onSaved }) {
                 Supports JPG/PNG, animated GIF, and MP4/WebM previews. Snipping Tool paste still works for images.
               </p>
               {thumbnailPreviewSrc && (
-                isVideoPreview(thumbnailPreviewSrc) ? (
+                savedPremiumThumbnail ? (
+                  <ProtectedMedia asset={editing} className="mt-2 max-h-44 w-full rounded-lg border border-[var(--line)] object-cover" />
+                ) : isVideoPreview(thumbnailPreviewSrc) ? (
                   <video
                     src={thumbnailPreviewSrc}
                     className="mt-2 w-full max-h-44 object-cover rounded-lg border border-[var(--line)] bg-[var(--fill)]"
