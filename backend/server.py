@@ -21,6 +21,7 @@ import secrets
 import base64
 import subprocess
 import tempfile
+import unicodedata
 import hashlib
 import hmac
 import ipaddress
@@ -2241,6 +2242,20 @@ async def upload_asset_for_filename(filename: str):
     )
 
 
+def download_disposition(name: str) -> str:
+    """The header that names a download. Headers only take basic characters, so the real
+    name goes in filename* (encoded, read by every current browser) and filename holds a
+    plain version for anything older."""
+    clean = re.sub(r"[\x00-\x1f\x7f]+", " ", name or "").strip() or "download"
+    stem, ext = (
+        re.sub(r'["\\%;]+', "_", unicodedata.normalize("NFKD", part).encode("ascii", "ignore").decode())
+        for part in os.path.splitext(clean)
+    )
+    if not re.search(r"[A-Za-z0-9]", stem):
+        stem = "download"  # nothing readable is left, e.g. a name written entirely in Japanese
+    return f"attachment; filename=\"{stem.strip()}{ext}\"; filename*=UTF-8''{quote(clean.encode('utf-8', 'replace'), safe='')}"
+
+
 async def build_upload_access_url(
     filename: str,
     asset: Optional[dict],
@@ -2258,7 +2273,7 @@ async def build_upload_access_url(
                 Params={
                     "Bucket": S3_BUCKET,
                     "Key": filename,
-                    **({"ResponseContentDisposition": f'attachment; filename="{(name or filename).replace(chr(34), "")}"'} if download else {}),
+                    **({"ResponseContentDisposition": download_disposition(name or filename)} if download else {}),
                 },
                 ExpiresIn=900,
             )
@@ -2322,8 +2337,7 @@ async def serve_upload(
 
     headers: dict = {"Accept-Ranges": "bytes"}
     if download:
-        safe = (name or filename).replace('"', "")
-        headers["Content-Disposition"] = f'attachment; filename="{safe}"'
+        headers["Content-Disposition"] = download_disposition(name or filename)
 
     range_header = request.headers.get("range") or request.headers.get("Range")
     if range_header:

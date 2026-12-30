@@ -215,7 +215,7 @@ async def create_direct_playback_url(
             Params={
                 "Bucket": server.S3_BUCKET,
                 "Key": filename,
-                **({"ResponseContentDisposition": f'attachment; filename="{(name or filename).replace(chr(34), "")}"'} if download else {}),
+                **({"ResponseContentDisposition": server.download_disposition(name or filename)} if download else {}),
             },
             ExpiresIn=1800,
         )
@@ -245,8 +245,7 @@ async def stream_s3_audio(filename: str, request: Request, download: int = 0, na
         "Cache-Control": "public, max-age=3600",
     }
     if download:
-        safe = (name or filename).replace('"', "")
-        headers["Content-Disposition"] = f'attachment; filename="{safe}"'
+        headers["Content-Disposition"] = server.download_disposition(name or filename)
 
     range_header = request.headers.get("range") or request.headers.get("Range")
     get_params = {"Bucket": server.S3_BUCKET, "Key": filename}
@@ -329,7 +328,7 @@ async def serve_upload_with_audio_proxy(
                 Params={
                     "Bucket": server.S3_BUCKET,
                     "Key": filename,
-                    **({"ResponseContentDisposition": f'attachment; filename="{(name or filename).replace(chr(34), "")}"'} if download else {}),
+                    **({"ResponseContentDisposition": server.download_disposition(name or filename)} if download else {}),
                 },
                 ExpiresIn=900,
             )
@@ -345,8 +344,7 @@ async def serve_upload_with_audio_proxy(
     file_size = file_path.stat().st_size
     headers: dict = {"Accept-Ranges": "bytes"}
     if download:
-        safe = (name or filename).replace('"', "")
-        headers["Content-Disposition"] = f'attachment; filename="{safe}"'
+        headers["Content-Disposition"] = server.download_disposition(name or filename)
 
     range_header = request.headers.get("range") or request.headers.get("Range")
     if range_header:
